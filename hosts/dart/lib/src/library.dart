@@ -358,7 +358,9 @@ final class BridgeLibrary implements Finalizable {
           case _Event.callbackEvent:
             (_callbacks[id]! as _EventCallback).run(payload);
           case _Event.callbackRequest:
-            _answer(_callbacks[id]! as _RequestCallback, payload);
+            final callback = _callbacks[id]! as _RequestCallback;
+            // A future does not deliver errors to another error zone, so wait for it in the zone of the callback.
+            unawaited(callback.zone.run(() => _answer(callback, payload)));
           case _Event.callbackRelease:
             _callbacks.remove(id);
           default:
@@ -403,7 +405,7 @@ final class BridgeLibrary implements Finalizable {
 
   /// For `(…) async throws -> R`.
   int addRequestCallback(FutureOr<Encode> Function(BridgeReader) run) =>
-      _addCallback(_RequestCallback(Zone.current.bindUnaryCallback(run)));
+      _addCallback(_RequestCallback(Zone.current, run));
 
   /// For `(…) throws -> R`.
   int addSyncCallback(Encode Function(BridgeReader) run) =>
@@ -452,7 +454,8 @@ final class _EventCallback {
 }
 
 final class _RequestCallback {
-  _RequestCallback(this.run);
+  _RequestCallback(this.zone, this.run);
+  final Zone zone;
   final FutureOr<Encode> Function(BridgeReader) run;
 }
 

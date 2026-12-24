@@ -1,0 +1,31 @@
+name: bridge_demo_app
+description: Shows every feature of swift-bridgegen.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  hooks: ^2.0.0
+  material_ui: ^1.1.0
+  swift_bridgegen:
+    path: ../../hosts/dart
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+hooks:
+  user_defines:
+    bridge_demo_app:
+      # Only for Android. The name must be in the output of `swift sdk list`.
+      swift_android_sdk: swift-6.4.4-RELEASE_android
+      # For Android on a Mac, also set the path of a swift.org toolchain:
+      # swift: /path/to/swift-6.4.4-RELEASE.xctoolchain/usr/bin/swift

@@ -37,6 +37,8 @@ private struct DartEmitter {
         "assert", "await", "break", "case", "catch", "class", "const", "continue", "default", "do", "else", "enum",
         "extends", "false", "final", "finally", "for", "if", "in", "is", "new", "null", "rethrow", "return", "super",
         "switch", "this", "throw", "true", "try", "var", "void", "while", "with", "yield",
+        // Not keywords, but a member with this name would hide the type (or `@override`) in its class.
+        "bool", "double", "dynamic", "int", "num", "override",
     ]
     static let objectMembers: Set<String> = ["hashCode", "runtimeType", "toString", "noSuchMethod"]
     static let classMembers = objectMembers.union(["dispose", "isDisposed", "pointer", "library"])

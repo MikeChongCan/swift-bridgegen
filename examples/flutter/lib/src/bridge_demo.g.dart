@@ -523,11 +523,11 @@ CounterBox _readCounterBox(sb.BridgeReader r) =>
 
 /// Every number type.
 final class Numbers {
-  const Numbers({required this.bool, required this.int, required this.int8, required this.int16, required this.int32, required this.int64, required this.uint, required this.uint8, required this.uint16, required this.uint32, required this.uint64, required this.float, required this.double});
+  const Numbers({required this.bool_, required this.int_, required this.int8, required this.int16, required this.int32, required this.int64, required this.uint, required this.uint8, required this.uint16, required this.uint32, required this.uint64, required this.float, required this.double_});
 
-  final bool bool;
+  final bool bool_;
 
-  final int int;
+  final int int_;
 
   final int int8;
 
@@ -549,21 +549,21 @@ final class Numbers {
 
   final double float;
 
-  final double double;
+  final double double_;
 
   @override
-  bool operator ==(Object other) => other is Numbers && bool == other.bool && int == other.int && int8 == other.int8 && int16 == other.int16 && int32 == other.int32 && int64 == other.int64 && uint == other.uint && uint8 == other.uint8 && uint16 == other.uint16 && uint32 == other.uint32 && uint64 == other.uint64 && float == other.float && double == other.double;
+  bool operator ==(Object other) => other is Numbers && bool_ == other.bool_ && int_ == other.int_ && int8 == other.int8 && int16 == other.int16 && int32 == other.int32 && int64 == other.int64 && uint == other.uint && uint8 == other.uint8 && uint16 == other.uint16 && uint32 == other.uint32 && uint64 == other.uint64 && float == other.float && double_ == other.double_;
 
   @override
-  int get hashCode => Object.hashAll([Numbers, bool, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float, double]);
+  int get hashCode => Object.hashAll([Numbers, bool_, int_, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float, double_]);
 
   @override
-  String toString() => 'Numbers(bool: $bool, int: $int, int8: $int8, int16: $int16, int32: $int32, int64: $int64, uint: $uint, uint8: $uint8, uint16: $uint16, uint32: $uint32, uint64: $uint64, float: $float, double: $double)';
+  String toString() => 'Numbers(bool_: $bool_, int_: $int_, int8: $int8, int16: $int16, int32: $int32, int64: $int64, uint: $uint, uint8: $uint8, uint16: $uint16, uint32: $uint32, uint64: $uint64, float: $float, double_: $double_)';
 }
 
 void _writeNumbers(sb.BridgeWriter w, Numbers value) {
-  w.boolean(value.bool);
-  w.int64(value.int);
+  w.boolean(value.bool_);
+  w.int64(value.int_);
   w.int8(value.int8);
   w.int16(value.int16);
   w.int32(value.int32);
@@ -574,11 +574,11 @@ void _writeNumbers(sb.BridgeWriter w, Numbers value) {
   w.uint32(value.uint32);
   w.uint64(value.uint64);
   w.float(value.float);
-  w.float64(value.double);
+  w.float64(value.double_);
 }
 
 Numbers _readNumbers(sb.BridgeReader r) =>
-  Numbers(bool: r.boolean(), int: r.int64(), int8: r.int8(), int16: r.int16(), int32: r.int32(), int64: r.int64(), uint: r.uint(), uint8: r.uint8(), uint16: r.uint16(), uint32: r.uint32(), uint64: r.uint64(), float: r.float(), double: r.float64());
+  Numbers(bool_: r.boolean(), int_: r.int64(), int8: r.int8(), int16: r.int16(), int32: r.int32(), int64: r.int64(), uint: r.uint(), uint8: r.uint8(), uint16: r.uint16(), uint32: r.uint32(), uint64: r.uint64(), float: r.float(), double_: r.float64());
 
 final class Point {
   const Point({required this.x, required this.y});
