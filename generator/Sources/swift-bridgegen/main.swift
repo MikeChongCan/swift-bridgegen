@@ -68,6 +68,7 @@ do {
     if let path = options["--dart-out"]?.last {
         outputs.append((path, try emitDart(result.module, asset: required("--dart-asset"))))
     }
+    if let path = options["--ts-out"]?.last { outputs.append((path, try emitTypeScript(result.module))) }
 } catch { fail("\(error)", code: 1) }
 
 var outdated = false

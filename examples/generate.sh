@@ -8,4 +8,5 @@ swift run --package-path generator swift-bridgegen \
   --swift-out examples/swift/Sources/BridgeDemo/Generated/BridgeDemo.g.swift \
   --dart-out examples/flutter/lib/src/bridge_demo.g.dart \
   --dart-asset package:bridge_demo_app/src/bridge_demo.g.dart \
+  --ts-out examples/bun/src/bridge-demo.g.ts \
   "$@"
