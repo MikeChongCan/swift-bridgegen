@@ -45,18 +45,18 @@ shutdown and misuse tests. Nothing here was tested on an Intel Mac, a real iPhon
 
 | Host | Platform | Built | Ran |
 | --- | --- | --- | --- |
-| Flutter | macOS arm64 | release app | app 34/34, tests 38/38 |
-| Flutter | iOS simulator arm64 | debug app | app 34/34 |
+| Flutter | macOS arm64 | release app | app 40/40, tests 46/46 |
+| Flutter | iOS simulator arm64 | debug app | app 40/40 |
 | Flutter | iOS device arm64 | release app, not signed | not run |
-| Flutter | Android arm64 | release APK | app 34/34 on a real Pixel 3 XL (Android 12) |
+| Flutter | Android arm64 | release APK | app 34/34 on a real Pixel 3 XL (Android 12), with an older version that had 34 checks |
 | Flutter | Android x86_64 | release APK | not run |
-| Flutter | Linux x86_64 | release app | app 34/34 (virtual display), tests 38/38 |
-| Flutter | Windows x86_64 | release app | checks 34/34 from the console, tests 38/38. The window was not checked |
-| Bun (`bun:ffi`) | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 39/39 on each |
-| Bun (Node-API addon) | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 39/39 on each |
-| Node.js 26 | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 39/39 on each |
-| Electrobun 2.0.8 | macOS arm64 | dev and stable app | app 34/34 |
-| Electrobun 2.0.8 | Windows x86_64 | dev app | checks 34/34 in the main process. The window was not checked |
+| Flutter | Linux x86_64 | release app | app 40/40 (virtual display), tests 46/46 |
+| Flutter | Windows x86_64 | release app | checks 40/40 from the console, tests 46/46. The window was not checked |
+| Bun (`bun:ffi`) | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 57/57 on each |
+| Bun (Node-API addon) | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 57/57 on each |
+| Node.js 26 | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 57/57 on each |
+| Electrobun 2.0.8 | macOS arm64 | dev and stable app | app 40/40 |
+| Electrobun 2.0.8 | Windows x86_64 | dev app | checks 40/40 in the main process. The window was not checked |
 | Web | – | no | not planned |
 
 Versions: Swift 6.4.4, Flutter 3.50, Bun 1.5.0 (Electrobun has its own Bun 1.4.4), Node.js 26.
@@ -129,7 +129,7 @@ The example library has 58 exported functions, 9 structs, 5 enums and 3 classes,
 | Android x86_64 | 6.9 MB + `libc++_shared.so` 1.4 MB | APK 16.8 MB without, 25.1 MB with |
 | Linux x86_64 | 7.2 MB | |
 | Windows x86_64 | 9.6 MB | |
-| macOS arm64 | 0.45 MB (iOS: 0.27 MB) | the Swift runtime is a part of macOS and iOS |
+| macOS arm64 | 0.50 MB (iOS: 0.29 MB) | the Swift runtime is a part of macOS and iOS |
 
 Most of it is the Swift runtime, which you pay once. On Windows we also measured the runtime as separate DLLs: 0.8 MB + 6.9 MB.
 We link it statically, [because](docs/hosts.md#windows) one file is easier to ship. `import Foundation` adds much more.
