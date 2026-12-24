@@ -34,19 +34,19 @@ function show(): void {
   title.textContent = `${passed}/${rows.size || "…"} passed${failed > 0 ? `, ${failed} FAILED` : ""}`;
 }
 
-async function start(): Promise<void> {
+button.addEventListener("click", () => {
   button.disabled = true;
   results.clear();
-  const names = await rpc.request.start();
-  if (rows.size === 0) {
-    for (const name of names) {
-      const row = document.createElement("li");
-      rows.set(name, row);
-      list.append(row);
-    }
-  }
   show();
-}
+  rpc.send.start();
+});
 
-button.addEventListener("click", start);
-void start();
+const state = await rpc.request.subscribe();
+for (const name of state.names) {
+  const row = document.createElement("li");
+  rows.set(name, row);
+  list.append(row);
+}
+for (const { name, problem } of state.results) results.set(name, problem);
+button.disabled = state.isRunning;
+show();

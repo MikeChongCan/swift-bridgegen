@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 26
+  BUN_VERSION: 1.5.0
+  FLUTTER_VERSION: 3.50.1
+
+jobs:
+  swift-linux:
+    name: Runtime and generator (Linux)
+    runs-on: ubuntu-24.04
+    container: swift:6.4.4-noble
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+      - run: swift test --package-path generator
+      - run: examples/generate.sh --check
+
+  typescript:
+    name: Bun and Node.js (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: xcode-27 }
+          - { name: Linux, os: ubuntu-24.04, container: "swift:6.4.4-noble" }
+          - { name: Windows, os: windows-2022 }
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build tools
+        if: runner.os == 'Linux'
+        run: apt-get update && apt-get install -y curl unzip python3 make g++
+      - name: Select Xcode
+        if: runner.os == 'macOS'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Install Swift
+        if: runner.os == 'Windows'
+        uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - name: Visual Studio environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+        working-directory: hosts/typescript
+      - run: bun run typecheck
+        working-directory: hosts/typescript
+      - run: bun run test
+        working-directory: hosts/typescript
+      - run: node build-swift.ts
+        working-directory: examples/typescript
+      - run: bun run typecheck
+        working-directory: examples/typescript
+      - run: bun run test:bun
+        working-directory: examples/typescript
+      - run: bun run test:bun-node-api
+        working-directory: examples/typescript
+      - run: bun run test:node
+        working-directory: examples/typescript
+
+  flutter:
+    name: Flutter (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: xcode-27, build: macos }
+          - { name: Linux, os: ubuntu-24.04, build: linux }
+          - { name: Windows, os: windows-2022, build: windows }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode
+        if: runner.os == 'macOS'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Install Swift and GTK
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL https://download.swift.org/swift-6.4.4-release/ubuntu2404/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-ubuntu24.04.tar.gz | sudo tar xz -C /opt
+          echo "/opt/swift-6.4.4-RELEASE-ubuntu24.04/usr/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev ninja-build
+      - name: Install Swift
+        if: runner.os == 'Windows'
+        uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: dart pub get && dart analyze && dart test
+        shell: bash
+        working-directory: hosts/dart
+      - run: flutter analyze
+        working-directory: examples/flutter
+      - run: flutter test
+        working-directory: examples/flutter
+      - run: flutter build ${{ matrix.build }} --release
+        working-directory: examples/flutter
+      - name: Build for the iOS simulator
+        if: runner.os == 'macOS'
+        run: flutter build ios --simulator --debug
+        working-directory: examples/flutter

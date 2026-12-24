@@ -1,16 +1,22 @@
 {
-  "extends": "./.hutch/devkit/tsconfig.json",
   "compilerOptions": {
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "bundler",
-    "lib": ["ESNext", "DOM"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["bun"],
     "strict": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // `hutch electrobun prepare` writes this folder.
+    "paths": {
+      "electrobun": ["./.hutch/devkit/api/sdks/main/index.ts"],
+      "electrobun/main": ["./.hutch/devkit/api/sdks/main/index.ts"],
+      "electrobun/main/paths": ["./.hutch/devkit/api/sdks/main/entries/paths.ts"],
+      "electrobun/view": ["./.hutch/devkit/api/browser/index.ts"]
+    }
   },
   "include": ["src"]
 }

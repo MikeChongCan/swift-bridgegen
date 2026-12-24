@@ -111,7 +111,7 @@ const _streamWindow = 16;
 /// Swift puts events in a queue. It then posts a message to a port of this isolate, and Dart drains the queue.
 /// The message goes through `Dart_PostCObject`, which ignores ports that are closed. So it stays safe when the
 /// isolate ends while Swift works, for example at a hot restart.
-final class BridgeLibrary implements Finalizable {
+interface class BridgeLibrary implements Finalizable {
   BridgeLibrary(
     this._functions, {
     required int interfaceHash,
