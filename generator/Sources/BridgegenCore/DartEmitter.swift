@@ -305,7 +305,8 @@ private struct DartEmitter {
     }
 
     func literal(_ value: DefaultValue, _ type: ParameterType) -> String {
-        guard case .value(let type) = type else { return "null" }
+        guard case .value(var type) = type else { return "null" }
+        if case .optional(let wrapped) = type { type = wrapped }
         switch value {
         case .null: return "null"
         case .bool(let value): return "\(value)"
@@ -318,9 +319,7 @@ private struct DartEmitter {
     }
 
     func enumCase(_ type: TypeRef, _ element: String) -> String {
-        var base = type
-        if case .optional(let wrapped) = base { base = wrapped }
-        guard case .enumeration(let name) = base, let enumeration = module.enumeration(name),
+        guard case .enumeration(let name) = type, let enumeration = module.enumeration(name),
             let found = enumeration.cases.first(where: { $0.name == element })
         else { return "null" }
         return enumeration.hasPayload ? "const \(caseClass(enumeration, found))()" : "\(name).\(caseName(element))"

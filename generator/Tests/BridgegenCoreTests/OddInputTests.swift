@@ -91,7 +91,7 @@ private let shapes: [(name: String, code: String)] = [
         "defaults",
         """
         @BridgeExport enum E { case none, some, last }
-        @BridgeExport func f(a: UInt64 = 18446744073709551615, b: UInt64 = 0, c: E? = .none, d: E = .none, e: Set<Int> = [], f: [UInt8] = [], g: Int64 = 9223372036854775807, h: Double = -1, i: Float = 1e3, j: Int? = nil, k: [String: Int] = [:], l: String = "$x \\u{1F600} \\\\", m: Int? = 3, n: Bool = false, o: Double? = 1.5, p: Int64 = -9223372036854775808) {}
+        @BridgeExport func f(a: UInt64 = 18446744073709551615, b: UInt64 = 0, c: E? = .none, d: E = .none, e: Set<Int> = [], f: [UInt8] = [], g: Int64 = 9223372036854775807, h: Double = -1, i: Float = 1e3, j: Int? = nil, k: [String: Int] = [:], l: String = "$x \\u{1F600} \\\\", m: Int? = 3, n: Bool = false, o: Double? = 1.5, q: Set<String>? = [], r: [String: Int]? = [:], s: [Int]? = [], p: Int64 = -9223372036854775808) {}
         """
     ),
     (
