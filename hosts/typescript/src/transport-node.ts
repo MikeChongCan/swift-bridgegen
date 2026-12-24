@@ -75,5 +75,3 @@ export const nodeApiTransport: Transport = (path, prefix, functions): NativeLibr
     callAsync: (name, call, object, bytes) => get(async, name)(call, object, bytes),
   };
 };
-
-export { nodeApiTransport as defaultTransport };

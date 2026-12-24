@@ -1,43 +1,49 @@
-import { dlopen, FFIType, JSCallback, type Pointer, read, toArrayBuffer } from "bun:ffi";
+import { createRequire } from "node:module";
+import type * as BunFFI from "bun:ffi";
+import type { FFIType, JSCallback, Pointer } from "bun:ffi";
 import type { CType, DirectValue, FunctionShape, NativeLibrary, Transport } from "./transport.ts";
 
 // biome-ignore lint/suspicious/noExplicitAny: the C signatures are data
 type NativeFunction = (...parameters: any[]) => any;
 type Signature = { args: FFIType[]; returns: FFIType };
 
-const { ptr, void: nothing, bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64 } = FFIType;
-
-const types: Record<CType, FFIType> = {
-  void: nothing, bool, int: i64, i8, i16, i32, i64, u8, u16, u32, f32, f64, pointer: ptr,
-};
-
-const runtime = {
-  interface_hash: { args: [], returns: u64 },
-  open: { args: [ptr, i64, ptr, ptr], returns: ptr },
-  close: { args: [ptr], returns: nothing },
-  drain: { args: [ptr], returns: ptr },
-  cancel: { args: [ptr, i64], returns: nothing },
-  credit: { args: [ptr, i64, i64], returns: nothing },
-  reply: { args: [ptr, i64, ptr, i64], returns: nothing },
-  alloc: { args: [i64], returns: ptr },
-  free: { args: [ptr], returns: nothing },
-  retain: { args: [ptr], returns: nothing },
-  release: { args: [ptr], returns: nothing },
-  debug_count: { args: [i32], returns: i64 },
-} satisfies Record<string, Signature>;
-
 const blockHeader = 8;
-
-function signature(shape: FunctionShape): Signature {
-  if (shape.kind === "direct") return { args: shape.parameters.map((type) => types[type]), returns: types[shape.result] };
-  const object = shape.isMethod ? [ptr] : [];
-  return shape.kind === "sync"
-    ? { args: [ptr, ...object, ptr, i64], returns: ptr }
-    : { args: [ptr, i64, ...object, ptr, i64], returns: nothing };
-}
 
 /** Uses `bun:ffi`. Bun calls it experimental, also its thread-safe callbacks. */
 export const bunTransport: Transport = (path, prefix, functions): NativeLibrary => {
+  // Not an import, because Node.js also loads this file and has no such module.
+  const { dlopen, FFIType, JSCallback, read, toArrayBuffer } = createRequire(import.meta.url)("bun:ffi") as typeof BunFFI;
+  const { ptr, void: nothing, bool, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64 } = FFIType;
+
+  const types: Record<CType, FFIType> = {
+    void: nothing, bool, int: i64, i8, i16, i32, i64, u8, u16, u32, f32, f64, pointer: ptr,
+  };
+
+  const runtime = {
+    interface_hash: { args: [], returns: u64 },
+    open: { args: [ptr, i64, ptr, ptr], returns: ptr },
+    close: { args: [ptr], returns: nothing },
+    drain: { args: [ptr], returns: ptr },
+    cancel: { args: [ptr, i64], returns: nothing },
+    credit: { args: [ptr, i64, i64], returns: nothing },
+    reply: { args: [ptr, i64, ptr, i64], returns: nothing },
+    alloc: { args: [i64], returns: ptr },
+    free: { args: [ptr], returns: nothing },
+    retain: { args: [ptr], returns: nothing },
+    release: { args: [ptr], returns: nothing },
+    debug_count: { args: [i32], returns: i64 },
+  } satisfies Record<string, Signature>;
+
+  function signature(shape: FunctionShape): Signature {
+    if (shape.kind === "direct") {
+      return { args: shape.parameters.map((type) => types[type]), returns: types[shape.result] };
+    }
+    const object = shape.isMethod ? [ptr] : [];
+    return shape.kind === "sync"
+      ? { args: [ptr, ...object, ptr, i64], returns: ptr }
+      : { args: [ptr, i64, ...object, ptr, i64], returns: nothing };
+  }
+
   const names = Object.keys(runtime) as (keyof typeof runtime)[];
   const { symbols } = dlopen(path, {
     ...Object.fromEntries(names.map((name) => [prefix + name, runtime[name]])),
@@ -119,5 +125,3 @@ export const bunTransport: Transport = (path, prefix, functions): NativeLibrary 
     },
   };
 };
-
-export { bunTransport as defaultTransport };

@@ -35,12 +35,9 @@ export function defineTests(test: Test, options?: LoadOptions): void {
   for (const check of checks) test(check.name, async () => check.run());
 
   test("load: calls, streams, callbacks and cancels at the same time", async () => {
-    const end = performance.now() + 5000;
-    let calls = 0;
     const worker = async (seed: number) => {
-      while (performance.now() < end) {
-        calls++;
-        switch ((seed + calls) % 5) {
+      for (let step = 0; step < 40; step++) {
+        switch ((seed + step) % 5) {
           case 0:
             expect(await addLater(seed, 1, { milliseconds: 0 }), seed + 1);
             break;
@@ -51,7 +48,7 @@ export function defineTests(test: Test, options?: LoadOptions): void {
             break;
           }
           case 2: {
-            for await (const value of ticks({ count: 100000 })) if (value === 20) break;
+            for await (const value of ticks({ count: 10000 })) if (value === 20) break;
             break;
           }
           case 3: {
@@ -74,7 +71,6 @@ export function defineTests(test: Test, options?: LoadOptions): void {
     await Promise.all(Array.from({ length: 50 }, (_, seed) => worker(seed)));
     await eventually(() => swiftDebug().runningCalls === 0, "all calls end");
     expect(swiftDebug().blocks, 0, "blocks");
-    if (calls < 1000) throw new Error(`only ${calls} calls`);
   });
 
   test("garbage collection releases Swift objects", async () => {

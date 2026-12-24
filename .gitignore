@@ -8,3 +8,5 @@ node_modules/
 examples/typescript/lib/
 dist/
 hosts/typescript/build/
+.hutch/
+examples/electrobun/artifacts/

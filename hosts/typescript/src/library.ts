@@ -1,9 +1,10 @@
-import { defaultTransport } from "#transport";
 import { Reader, Writer } from "./codec.ts";
 import { SwiftBridgeError, SwiftCancelledError, SwiftException } from "./errors.ts";
 import type { SwiftObject } from "./object.ts";
 import { SwiftStream } from "./stream.ts";
 import type { DirectValue, FunctionShape, NativeLibrary, Transport } from "./transport.ts";
+import { bunTransport } from "./transport-bun.ts";
+import { nodeApiTransport } from "./transport-node.ts";
 
 export type Encode = (writer: Writer) => void;
 export type Decode<T> = (reader: Reader) => T;
@@ -36,6 +37,9 @@ export interface LibraryDescription {
   functions: Readonly<Record<string, FunctionShape>>;
   readError(index: number, reader: Reader): Error;
 }
+
+// At run time and not with an export condition: some bundlers for Bun do not know the condition "bun".
+const defaultTransport: Transport = "bun" in process.versions ? bunTransport : nodeApiTransport;
 
 const Status = { value: 0, exportedError: 1, otherError: 2, cancelled: 3, bridgeError: 4 } as const;
 const Event = { result: 0, streamItem: 1, callbackEvent: 2, callbackRequest: 3, callbackRelease: 4 } as const;

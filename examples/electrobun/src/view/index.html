@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>swift-bridgegen</title>
+    <style>
+      :root { color-scheme: light dark; font: 14px system-ui; }
+      body { margin: 20px; }
+      header { display: flex; justify-content: space-between; align-items: baseline; }
+      h1 { font-size: 20px; margin: 0; }
+      ul { columns: 3; list-style: none; padding: 0; }
+      li { padding: 5px 0; break-inside: avoid; }
+      li::before { content: "○ "; color: gray; }
+      li.pass::before { content: "✓ "; color: #1a9850; }
+      li.fail { color: #d73027; }
+      li.fail::before { content: "✗ "; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Running…</h1>
+      <span>Swift in Electrobun</span>
+      <button type="button">Run again</button>
+    </header>
+    <ul></ul>
+    <script type="module" src="index.js"></script>
+  </body>
+</html>
