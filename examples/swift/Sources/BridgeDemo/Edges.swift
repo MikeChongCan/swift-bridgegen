@@ -80,16 +80,21 @@ func showAccounts(_ count: Int, _ show: (Account) throws -> Bool) throws -> Int 
     return shown
 }
 
+private actor FirstCall {
+    private var isFirst = true
+    func check() -> Bool {
+        defer { isFirst = false }
+        return isFirst
+    }
+}
+
 /// Ignores a cancellation, and fails after it.
 @BridgeExport
 func stubbornStream() -> AsyncThrowingStream<Int, any Error> {
-    let start = ContinuousClock.now
+    let firstCall = FirstCall()
     return AsyncThrowingStream {
-        if start.duration(to: .now) < .milliseconds(20) {
-            await Task.detached { try? await Task.sleep(for: .milliseconds(20)) }.value
-            return 1
-        }
-        await Task.detached { try? await Task.sleep(for: .milliseconds(50)) }.value
+        if await firstCall.check() { return 1 }
+        await Task.detached { try? await Task.sleep(nanoseconds: 50_000_000) }.value
         throw AccountError(account: Account(owner: "stubborn", balance: 1))
     }
 }

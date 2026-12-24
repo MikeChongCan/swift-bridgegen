@@ -366,7 +366,7 @@ interface class BridgeLibrary implements Finalizable {
           case _Event.callbackEvent:
             (_callbacks[id]! as _EventCallback).handle(payload);
           case _Event.callbackRequest:
-            final callback = _callbacks[id]! as _RequestCallback;
+            final callback = _callbacks[id]! as _RequestCallback<Object?>;
             // A future does not deliver errors to another error zone, so wait for it in the zone of the callback.
             unawaited(callback.zone.run(() => _answer(callback, payload)));
           case _Event.callbackRelease:
