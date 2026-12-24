@@ -41,14 +41,14 @@ else is a generator error with file and line.
 ## Platforms
 
 The same 34 feature checks ([list](examples/features.json)) run everywhere. "Tests" adds load, garbage collection, isolates
-and shutdown tests. Nothing here was tested on an Intel Mac, an iPhone, or arm64 Linux or Windows.
+and shutdown tests. Nothing here was tested on an Intel Mac, a real iPhone, or arm64 Linux or Windows.
 
 | Host | Platform | Built | Ran |
 | --- | --- | --- | --- |
 | Flutter | macOS arm64 | release app | app 34/34, tests 38/38 |
 | Flutter | iOS simulator arm64 | debug app | app 34/34 |
 | Flutter | iOS device arm64 | release app, not signed | not run |
-| Flutter | Android arm64 | release APK | not run on a device yet |
+| Flutter | Android arm64 | release APK | app 34/34 on a real Pixel 3 XL (Android 12) |
 | Flutter | Android x86_64 | release APK | not run |
 | Flutter | Linux x86_64 | release app | app 34/34 (virtual display), tests 38/38 |
 | Flutter | Windows x86_64 | release app | checks 34/34 from the console, tests 38/38. The window was not checked |
