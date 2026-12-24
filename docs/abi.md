@@ -1,6 +1,6 @@
 # ABI, codec and events
 
-This is everything that a host needs. The Dart and TypeScript hosts use only this. The current ABI version is 1. It is
+This is everything that a host needs. The Dart and TypeScript hosts use only this. The current ABI version is 2. It is
 part of the interface hash, so files from different versions do not work together.
 
 ## Symbols
@@ -25,10 +25,13 @@ Little endian, no alignment, no padding, no type information.
 | `T?` | `Bool`, then the value if it is 1 |
 | `[T]`, `Set<T>` | element count (`UInt32`), then the elements. `[UInt8]` is the same |
 | `[K: V]` | entry count (`UInt32`), then key, value, key, value … |
-| struct | the stored properties, in the order of the source |
+| struct | the stored properties, in the order of the source. Without stored properties: one byte 0 |
 | enum | case index (`UInt32`), then the payload values |
 | class, actor | object address (8 bytes). It **moves one strong reference** to the receiver |
 | callback | id that the host chose (8 bytes), unique in its session |
+
+Every value has at least one byte. So an element count larger than the number of bytes that are left is an error, and a
+reader must check that before it makes room for the elements.
 
 Examples: `1` as `Int` is `01 00 00 00 00 00 00 00`. `"hé"` is `03 00 00 00 68 c3 a9`. `[Int16](1, 2)` is
 `02 00 00 00 01 00 02 00`. `["a": true]` is `01 00 00 00 01 00 00 00 61 01`.
@@ -40,25 +43,27 @@ Examples: `1` as `Int` is `01 00 00 00 00 00 00 00`. `"hé"` is `03 00 00 00 68 
   copies what it needs and calls `free`.
 - **Objects**: a host that sends an object first calls `retain`, because Swift takes over that reference. A host that
   receives an object owns one reference and calls `release` once. The `object` parameter of a method is only borrowed.
+- If a host cannot read a value, for example because a number does not fit, it must still read to the end and release the
+  objects in it.
 
 ## Runtime functions
 
 ```c
-typedef int8_t   (*signal_t)(int64_t context, void *message);
-typedef uint8_t *(*callback_t)(void *message, int64_t id, const uint8_t *bytes, int64_t length);
+typedef int8_t   (*signal_t)(int64_t context, void *zeros);
+typedef uint8_t *(*callback_t)(int64_t context, int64_t id, const uint8_t *bytes, int64_t length);
 
 uint64_t interface_hash(void);
-void    *open(signal_t signal, int64_t context, void *message, callback_t callback);
+void    *open(signal_t signal, int64_t context, callback_t callback);
 void     close(void *session);
 uint8_t *drain(void *session);
 void     cancel(void *session, int64_t call);
 void     credit(void *session, int64_t call, int64_t count);
-void     reply(void *session, int64_t request, const uint8_t *bytes, int64_t length);
+bool     reply(void *session, int64_t request, const uint8_t *bytes, int64_t length);
 uint8_t *alloc(int64_t length);
 void     free(uint8_t *block);
 void     retain(void *object);
 void     release(void *object);
-int64_t  debug_count(int32_t kind);  // 0 objects, 1 blocks, 2 sessions, 3 running calls
+int64_t  debug_count(int32_t kind);  // 0 objects, 1 blocks, 2 sessions, 3 running calls, 4 open requests
 ```
 
 Compare `interface_hash` with the hash in the generated file before anything else.
@@ -68,12 +73,12 @@ A **session** is one host context: a Dart isolate, or a JavaScript context. Open
 
 ### Signal
 
-Swift puts events in a queue. If the queue was empty since the last `drain`, Swift calls `signal(context, message)` with the
-two values from `open`. It can come from any thread, and Swift holds a lock. So `signal` must return at once and must not
+Swift puts events in a queue. If the queue was empty since the last `drain`, Swift calls `signal(context, zeros)`.
+`context` is the value from `open`. `zeros` are 64 zero bytes that exist until the process ends. It can come from any thread, and Swift holds a lock. So `signal` must return at once and must not
 call the library. It only has to make the event loop of the host call `drain` later. Swift ignores the result.
 
-The two parameters let a host use an existing function. Dart gives `Dart_PostCObject`, its port, and an empty message, and
-needs no native code. `signal` can also be null: then the host calls `drain` from time to time.
+The parameters let a host use an existing function. Dart gives `Dart_PostCObject` and its port, and
+`zeros` is an empty message for it, so it needs no native code. `signal` can also be null: then the host calls `drain` from time to time.
 
 ## Exported functions
 
@@ -119,7 +124,7 @@ void sbg_M_f(void *session, int64_t call, [void *object,] const uint8_t *argumen
 `drain` returns null, or a block with all events since the last call:
 
 ```
-kind: UInt8, id: Int64, length: UInt32, payload: length bytes
+kind: UInt8, id: Int64, length: UInt64, payload: length bytes
 ```
 
 | Kind | Id | Payload |
@@ -135,9 +140,13 @@ kind: UInt8, id: Int64, length: UInt32, payload: length bytes
 - A stream sends an element only if it has credit. `credit` adds some. Without credit Swift does not ask the sequence for the
   next element.
 - The host answers a request with `reply`: one byte 0 and the value, or one byte 1 and an error text (`String`).
+  The result is false if Swift does not wait any more, because the call was cancelled. Then the host still owns the
+  references in the bytes and must release them.
+- After `close` during a callback, the host must still read the other events that it got from `drain`, for the same reason.
 
 A callback of the style `(…) throws -> R` works differently: during the synchronous call, Swift calls `callback` from `open`
 on the same thread. The host returns a block that it made with `alloc`. The bytes are the same as for `reply`.
+A callback can close the session. Then Swift does not call the host again, also not in the same function.
 
 ## A new host
 

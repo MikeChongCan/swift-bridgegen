@@ -33,6 +33,7 @@ Swift stops the process on a force unwrap of nil, an index out of range, an inte
 - Structs and enums are copies. A change in the host does not change Swift.
 - A Dart or JavaScript string with half of a surrogate pair is not valid Unicode. That half becomes U+FFFD.
 - TypeScript: `Int` must be a safe integer (2^53 - 1). Use `Int64` for a `bigint`.
+- An `Int` or `UInt` from Swift that the host cannot hold gives a `RangeError`, and the complete result is lost.
 - One value has at most 2^32 - 1 elements or bytes.
 - Only 64-bit platforms.
 
@@ -41,4 +42,6 @@ Swift stops the process on a force unwrap of nil, an index out of range, an inte
 - The generator reads source text. It does not see types from other modules, macros, or declarations in `#if`.
 - Bindings and library must come from the same generator run. The host compares a hash at the start and refuses a wrong library.
 - A synchronous function with only numbers does not go through the bytes. It cannot report an error of the bridge.
+- Some names that Swift allows are errors, because they have a meaning in Dart, TypeScript or the generated code. Use
+  `@BridgeExport("otherName")` for functions and members.
 - Swift's build cache has absolute paths. If you move or copy a project folder, run `flutter clean`, or delete `.build` for TypeScript.

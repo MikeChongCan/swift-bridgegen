@@ -40,8 +40,8 @@ else is a generator error with file and line.
 
 ## Platforms
 
-The same 34 feature checks ([list](examples/features.json)) run everywhere. "Tests" adds load, garbage collection, isolates
-and shutdown tests. Nothing here was tested on an Intel Mac, a real iPhone, or arm64 Linux or Windows.
+The same 40 feature checks ([list](examples/features.json)) run everywhere. "Tests" adds load, garbage collection, isolates,
+shutdown and misuse tests. Nothing here was tested on an Intel Mac, a real iPhone, or arm64 Linux or Windows.
 
 | Host | Platform | Built | Ran |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ swift run --package-path ../swift-bridgegen/generator swift-bridgegen \
 
 ## Sizes
 
-The example library has 47 exported functions, 5 structs, 5 enums and 3 classes, and does not use Foundation.
+The example library has 58 exported functions, 9 structs, 5 enums and 3 classes, and does not use Foundation.
 
 | Platform | Swift library | In the app |
 | --- | --- | --- |
@@ -146,7 +146,8 @@ Read [docs/limits.md](docs/limits.md) before you use this. The most important on
 
 ```sh
 swift test                             # runtime
-swift test --package-path generator    # generator: golden files, diagnostics
+swift test --package-path generator    # generator: golden files, diagnostics, odd names in every position
+generator/Tests/compile-odd-inputs.sh generate swift typescript dart   # compile what it makes for odd names
 examples/generate.sh --check           # are the example bindings up to date?
 bun install && cd examples/typescript && node build-swift.ts && bun run test:bun && bun run test:node
 cd examples/flutter && flutter test

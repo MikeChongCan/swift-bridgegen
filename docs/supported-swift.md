@@ -1,7 +1,8 @@
 # Supported Swift
 
 The generator reads the source of one module. It does not run the compiler, so types of exported declarations must be
-written out. Everything that it does not support is an error with file and line, never a missing binding.
+written out. Everything that it does not support is an error with file and line, never a missing binding. One case is only a
+warning: a default value that is not a literal or an enum case. Then hosts must always give the argument.
 
 ## What you can mark with `@BridgeExport`
 
@@ -26,6 +27,10 @@ Structs and enums are copied, so hosts see all stored properties and cases, and 
 
 `@BridgeExport("name")` gives a function or member another name in hosts. Overloads need it. A second `init` becomes a named
 constructor (Dart) or a static method (TypeScript).
+
+Only names with ASCII letters, digits and `_` work. Hosts change some names: a keyword gets a `_` at the end (`default_`), and
+Dart removes a `_` at the start. If two names become the same, or a name would hide something, you get an error. In Dart, a
+default value of `UInt64? = 1` or `[UInt8]? = []` is an error too, because Dart has no constant for it and null means nil.
 
 ## Types
 
