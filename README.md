@@ -48,7 +48,7 @@ shutdown and misuse tests. Nothing here was tested on an Intel Mac, a real iPhon
 | Flutter | macOS arm64 | release app | app 40/40, tests 46/46 |
 | Flutter | iOS simulator arm64 | debug app | app 40/40 |
 | Flutter | iOS device arm64 | release app, not signed | not run |
-| Flutter | Android arm64 | release APK | app 34/34 on a real Pixel 3 XL (Android 12), with an older version that had 34 checks |
+| Flutter | Android arm64 | release APK | app 40/40 on a real Pixel 3 XL (Android 12) |
 | Flutter | Android x86_64 | release APK | not run |
 | Flutter | Linux x86_64 | release app | app 40/40 (virtual display), tests 46/46 |
 | Flutter | Windows x86_64 | release app | checks 40/40 from the console, tests 46/46. The window was not checked |
