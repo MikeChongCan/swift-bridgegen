@@ -1,14 +1,9 @@
 /// Tells the host that events wait in the queue. Swift can call it from any thread, while it holds a lock:
 /// it must return at once and must not call into the library.
-/// `context` is the value that the host gave to `open`. `zeros` points to 64 zero bytes that exist until the process
-/// ends. Dart needs them as an empty message; other hosts ignore them. The result is ignored.
+/// `context` is the value that the host gave to `open`. `zeros` points to 64 zero bytes of this session. Dart
+/// needs them as an empty message, and can write to them while it sends it; other hosts ignore them. The result is
+/// ignored.
 public typealias BridgeSignal = @convention(c) (_ context: Int64, _ zeros: UnsafeMutableRawPointer) -> Int8
-
-private nonisolated(unsafe) let zeros: UnsafeMutableRawPointer = {
-    let bytes = UnsafeMutableRawPointer.allocate(byteCount: 64, alignment: 16)
-    bytes.initializeMemory(as: UInt8.self, repeating: 0, count: 64)
-    return bytes
-}()
 
 /// Runs a host callback on the thread of the current synchronous call. Arguments: the `context` of `open`, callback
 /// id, argument bytes, length. Returns a block (from the `alloc` function of the library) that Swift frees.
@@ -49,6 +44,8 @@ public final class BridgeSession: @unchecked Sendable {
     private let signal: BridgeSignal?
     private let context: Int64
     private let syncCallback: BridgeSyncCallback?
+    /// Only `signal` uses it, under the lock and never after `close`.
+    private let zeros = UnsafeMutableRawPointer.allocate(byteCount: 64, alignment: 16)
 
     private var closed = false
     private var signalled = false
@@ -68,10 +65,14 @@ public final class BridgeSession: @unchecked Sendable {
         self.signal = signal
         self.context = context
         self.syncCallback = syncCallback
+        zeros.initializeMemory(as: UInt8.self, repeating: 0, count: 64)
         liveSessions.add(1)
     }
 
-    deinit { liveSessions.add(-1) }
+    deinit {
+        zeros.deallocate()
+        liveSessions.add(-1)
+    }
 
     // MARK: Functions behind the C ABI
 

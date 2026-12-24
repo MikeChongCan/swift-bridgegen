@@ -74,7 +74,7 @@ A **session** is one host context: a Dart isolate, or a JavaScript context. Open
 ### Signal
 
 Swift puts events in a queue. If the queue was empty since the last `drain`, Swift calls `signal(context, zeros)`.
-`context` is the value from `open`. `zeros` are 64 zero bytes that exist until the process ends. It can come from any thread, and Swift holds a lock. So `signal` must return at once and must not
+`context` is the value from `open`. `zeros` are 64 zero bytes that belong to the session: use them only during the call. It can come from any thread, and Swift holds a lock. So `signal` must return at once and must not
 call the library. It only has to make the event loop of the host call `drain` later. Swift ignores the result.
 
 The parameters let a host use an existing function. Dart gives `Dart_PostCObject` and its port, and

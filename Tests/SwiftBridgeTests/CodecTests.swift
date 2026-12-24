@@ -116,3 +116,24 @@ private final class Probe: BridgeObject, Sendable {
     cancelled.cancel()
     await #expect(throws: CancellationError.self) { try await cancelled.value }
 }
+
+/// Hosts can write to the message while they send it, and sessions signal at the same time.
+@Test func everySessionHasItsOwnMessage() {
+    struct Messages: @unchecked Sendable {
+        let pointers = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 2)
+    }
+    let messages = Messages()
+    messages.pointers.initialize(repeating: nil, count: 2)
+    defer { messages.pointers.deallocate() }
+    let sessions = (0..<2).map { index in
+        BridgeSession.open(
+            { context, zeros in
+                UnsafeMutablePointer<UnsafeMutableRawPointer?>(bitPattern: Int(context))?.pointee = zeros
+                return 1
+            }, Int64(Int(bitPattern: messages.pointers + index)), nil)
+    }
+    for session in sessions { BridgeSession.borrow(session).send(.result, 1) }
+    #expect(messages.pointers[0] != nil && messages.pointers[1] != nil)
+    #expect(messages.pointers[0] != messages.pointers[1])
+    for session in sessions { BridgeSession.close(session) }
+}
