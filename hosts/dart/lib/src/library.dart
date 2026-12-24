@@ -379,7 +379,10 @@ interface class BridgeLibrary implements Finalizable {
     _updateKeepAlive();
   }
 
-  Future<void> _answer(_RequestCallback callback, BridgeReader payload) async {
+  Future<void> _answer(
+    _RequestCallback<Object?> callback,
+    BridgeReader payload,
+  ) async {
     final request = payload.int64();
     final reply = await _makeReply(() => callback.handle(payload));
     final isTaken = _withBytes(
