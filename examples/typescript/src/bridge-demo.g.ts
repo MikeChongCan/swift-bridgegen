@@ -207,7 +207,7 @@ export function mapValues(values: number[], options: { using: (p0: number) => st
   return $library().call("sbg_BridgeDemo_mapValues", null, ($w) => {
     $w.array(values, ($v) => $w.int($v));
     const $f1 = options.using;
-    $w.callback($library().addSyncCallback(($r) => [$r.int()] as const, ($a) => { const $result = $f1(...$a); return ($w) => $w.string($result); }));
+    $w.callback($library().addSyncCallback(($r) => [$r.int()] as const, ($a) => { const $result = $f1.call(options, ...$a); return ($w) => $w.string($result); }));
   }, ($r) => $r.array(() => $r.string()));
 }
 
@@ -216,7 +216,7 @@ export function countWithProgress(options: { to: number; onProgress: (p0: number
   return $library().callAsync("sbg_BridgeDemo_countWithProgress", null, ($w) => {
     $w.int(options.to);
     const $f1 = options.onProgress;
-    $w.callback($library().addEventCallback(($r) => [$r.int(), $r.string()] as const, ($a) => $f1(...$a)));
+    $w.callback($library().addEventCallback(($r) => [$r.int(), $r.string()] as const, ($a) => $f1.call(options, ...$a)));
   }, ($r) => $r.int(), call);
 }
 
@@ -225,7 +225,7 @@ export function askHost(question: string, options: { answer: (p0: string) => num
   return $library().callAsync("sbg_BridgeDemo_askHost", null, ($w) => {
     $w.string(question);
     const $f1 = options.answer;
-    $w.callback($library().addRequestCallback(($r) => [$r.string()] as const, async ($a) => { const $result = await $f1(...$a); return ($w) => $w.int($result); }));
+    $w.callback($library().addRequestCallback(($r) => [$r.string()] as const, async ($a) => { const $result = await $f1.call(options, ...$a); return ($w) => $w.int($result); }));
   }, ($r) => $r.int(), call);
 }
 
@@ -234,7 +234,7 @@ export function askHostInParallel(options: { count: number; answer: (p0: number)
   return $library().callAsync("sbg_BridgeDemo_askHostInParallel", null, ($w) => {
     $w.int(options.count);
     const $f1 = options.answer;
-    $w.callback($library().addRequestCallback(($r) => [$r.int()] as const, async ($a) => { const $result = await $f1(...$a); return ($w) => $w.int($result); }));
+    $w.callback($library().addRequestCallback(($r) => [$r.int()] as const, async ($a) => { const $result = await $f1.call(options, ...$a); return ($w) => $w.int($result); }));
   }, ($r) => $r.int(), call);
 }
 
@@ -250,7 +250,7 @@ export function unreadableTickets(): $sb.SwiftStream<Ticket> {
 export function progressThenAccount(options: { onProgress: (p0: number, p1: Account) => void }, call?: $sb.CallOptions): Promise<Account> {
   return $library().callAsync("sbg_BridgeDemo_progressThenAccount", null, ($w) => {
     const $f0 = options.onProgress;
-    $w.callback($library().addEventCallback(($r) => [$r.int(), $r.object(Account)] as const, ($a) => $f0(...$a)));
+    $w.callback($library().addEventCallback(($r) => [$r.int(), $r.object(Account)] as const, ($a) => $f0.call(options, ...$a)));
   }, ($r) => $r.object(Account), call);
 }
 

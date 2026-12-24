@@ -302,8 +302,9 @@ private struct TypeScriptEmitter {
             switch parameter.type {
             case .value(let type): return [write(type, value(parameter)) + ";"]
             case .callback(let callback):
-                // Read it once: the object of the caller can change later.
-                return ["const $f\(index) = \(value(parameter));", "$w.callback(\(register(callback, "$f\(index)")));"]
+                // Read it once: the object of the caller can change later. But a method still needs its object.
+                let call = parameter.label == nil ? "$f\(index)(" : "$f\(index).call(options, "
+                return ["const $f\(index) = \(value(parameter));", "$w.callback(\(register(callback, call)));"]
             }
         }
         let encode = writes.isEmpty ? "() => {}" : "($w) => {\n\(writes.map { "  \($0)" }.joined(separator: "\n"))\n}"
@@ -348,11 +349,12 @@ private struct TypeScriptEmitter {
     }
 
     /// Two functions: one reads the arguments, the other one calls the function of the user.
-    func register(_ callback: Callback, _ value: String) -> String {
+    /// `start` is the start of the call, up to its first argument.
+    func register(_ callback: Callback, _ start: String) -> String {
         let isEmpty = callback.parameters.isEmpty
         let read = "\(isEmpty ? "()" : "($r)") => [\(callback.parameters.map(self.read).joined(separator: ", "))] as const"
         let head = isEmpty ? "()" : "($a)"
-        let call = isEmpty ? "\(value)()" : "\(value)(...$a)"
+        let call = isEmpty ? "\(start))" : "\(start)...$a)"
         let encode = callback.result == .void ? "() => {}" : "($w) => \(write(callback.result, "$result"))"
         switch callback.style {
         case .event: return "$library().addEventCallback(\(read), \(head) => \(call))"

@@ -107,7 +107,7 @@ export function listen(onEvent: (p0: Shape) => void, options: { ask: () => void 
     const $f0 = onEvent;
     $w.callback($library().addEventCallback(($r) => [$readShape($r)] as const, ($a) => $f0(...$a)));
     const $f1 = options.ask;
-    $w.callback($library().addRequestCallback(() => [] as const, async () => { await $f1(); return () => {}; }));
+    $w.callback($library().addRequestCallback(() => [] as const, async () => { await $f1.call(options, ); return () => {}; }));
   }, () => undefined, call);
 }
 
