@@ -14,12 +14,11 @@ typedef Session = Pointer<Void>;
 typedef Bytes = Pointer<Uint8>;
 
 typedef SignalNative = Int8 Function(Int64, Pointer<Void>);
-typedef SyncCallbackNative = Bytes Function(Pointer<Void>, Int64, Bytes, Int64);
+typedef SyncCallbackNative = Bytes Function(Int64, Int64, Bytes, Int64);
 typedef OpenNative =
     Session Function(
       Pointer<NativeFunction<SignalNative>>,
       Int64,
-      Pointer<Void>,
       Pointer<NativeFunction<SyncCallbackNative>>,
     );
 typedef PointerNative = Void Function(Pointer<Void>);
@@ -45,7 +44,6 @@ final class BridgeFunctions {
   final Session Function(
     Pointer<NativeFunction<SignalNative>>,
     int,
-    Pointer<Void>,
     Pointer<NativeFunction<SyncCallbackNative>>,
   )
   open;
@@ -53,7 +51,7 @@ final class BridgeFunctions {
   final Bytes Function(Session) drain;
   final void Function(Session, int) cancel;
   final void Function(Session, int, int) credit;
-  final void Function(Session, int, Bytes, int) reply;
+  final bool Function(Session, int, Bytes, int) reply;
   final Bytes Function(int) alloc;
   final void Function(Bytes) free;
   final void Function(Pointer<Void>) retain;
@@ -78,6 +76,9 @@ final class SwiftDebug {
 
   /// Asynchronous calls and streams that did not finish.
   int get runningCalls => _count(3);
+
+  /// `async` callbacks that Swift waits for.
+  int get pendingRequests => _count(4);
 }
 
 typedef Encode = void Function(BridgeWriter);
@@ -122,16 +123,13 @@ interface class BridgeLibrary implements Finalizable {
         'run swift-bridgegen again and rebuild',
       );
     }
-    _port.handler = (Object? _) => _drain();
+    _port = RawReceivePort((Object? _) => _drain(), 'swift-bridgegen');
     _port.keepIsolateAlive = false;
     _syncCallback.keepIsolateAlive = false;
-    // A null `Dart_CObject` is all zero. Swift can use it until the session closes, which is at the end of the
-    // isolate, so these 64 bytes are not freed.
-    final message = calloc<Uint8>(64);
+    // Swift calls `Dart_PostCObject(port, zeros)`. A null `Dart_CObject` is all zero.
     _session = _functions.open(
       NativeApi.postCObject.cast(),
       _port.sendPort.nativePort,
-      message.cast(),
       _syncCallback.nativeFunction,
     );
     // Runs when the isolate ends: Swift then cancels all calls.
@@ -140,7 +138,9 @@ interface class BridgeLibrary implements Finalizable {
 
   final BridgeFunctions _functions;
   final Object Function(int, BridgeReader) _readError;
-  final RawReceivePort _port = RawReceivePort(null, 'swift-bridgegen');
+
+  /// It keeps the isolate alive, so it is made only after the check of the version.
+  late final RawReceivePort _port;
   late final Session _session;
   late final NativeFinalizer _closer = NativeFinalizer(_functions.close);
   late final NativeFinalizer _releaser = NativeFinalizer(_functions.release);
@@ -152,6 +152,9 @@ interface class BridgeLibrary implements Finalizable {
   int _lastId = 0;
   final Map<int, _Call> _calls = {};
   final Map<int, Object> _callbacks = {};
+
+  /// Generated code calls it before a direct call of a C function, because the constructor compares the versions.
+  void check() {}
 
   SwiftDebug get debug => SwiftDebug._(_functions.debugCount);
 
@@ -174,12 +177,17 @@ interface class BridgeLibrary implements Finalizable {
     final writer = BridgeWriter(this);
     try {
       encode(writer);
+      // `invoke` can fail only before the C call, for example because the object is disposed.
+      return _withBytes(
+        writer,
+        (bytes, count) => invoke(_session, bytes, count),
+      );
     } catch (_) {
       writer.discard();
       rethrow;
+    } finally {
+      _updateKeepAlive();
     }
-    _updateKeepAlive();
-    return _withBytes(writer, (bytes, count) => invoke(_session, bytes, count));
   }
 
   T _withBytes<T>(BridgeWriter writer, T Function(Bytes, int) body) {
@@ -207,9 +215,9 @@ interface class BridgeLibrary implements Finalizable {
   T _readResult<T>(BridgeReader reader, Decode<T> decode) {
     switch (reader.uint8()) {
       case _Status.value:
-        return decode(reader);
+        return reader.complete(decode);
       case _Status.exportedError:
-        throw _readError(reader.uint32(), reader);
+        throw reader.complete((r) => _readError(r.uint32(), r));
       case _Status.otherError:
         throw SwiftException(reader.string(), reader.string());
       case _Status.cancelled:
@@ -261,6 +269,7 @@ interface class BridgeLibrary implements Finalizable {
       _updateKeepAlive();
       return Future.error(error, stack);
     }
+    // It cancels at once if an argument cancelled the token while it was read.
     cancellation?.addListener(cancel);
     return completer.future;
   }
@@ -277,12 +286,13 @@ interface class BridgeLibrary implements Finalizable {
     var isActive = false;
     var taken = 0;
 
-    void allowMore() {
-      if (!isActive || controller.isPaused || taken < _streamWindow ~/ 2) {
-        return;
+    T countTaken(T value) {
+      taken++;
+      if (isActive && taken >= _streamWindow ~/ 2) {
+        _functions.credit(_session, id, taken);
+        taken = 0;
       }
-      _functions.credit(_session, id, taken);
-      taken = 0;
+      return value;
     }
 
     void stop() {
@@ -298,27 +308,25 @@ interface class BridgeLibrary implements Finalizable {
             // Decode also after a cancel: the element can own object references.
             final T value;
             try {
-              value = decode(reader);
+              value = reader.complete(decode);
             } catch (error, stack) {
               if (isActive) controller.addError(error, stack);
               stop();
               unawaited(controller.close());
               return;
             }
-            if (!isActive) return;
-            controller.add(value);
-            taken++;
-            allowMore();
+            isActive ? controller.add(value) : reader.discard();
           },
           onResult: (reader) {
-            if (!isActive) return;
+            final wasActive = isActive;
             isActive = false;
+            // Decode also after a cancel: the error can own object references.
             try {
               _readResult(reader, (_) {});
             } catch (error, stack) {
-              controller.addError(error, stack);
+              wasActive ? controller.addError(error, stack) : reader.discard();
             }
-            unawaited(controller.close());
+            if (wasActive) unawaited(controller.close());
           },
         );
         try {
@@ -334,10 +342,10 @@ interface class BridgeLibrary implements Finalizable {
           unawaited(controller.close());
         }
       },
-      onResume: allowMore,
       onCancel: stop,
     );
-    return controller.stream;
+    // The controller keeps elements while the listener is paused. `map` runs only when the listener gets one.
+    return controller.stream.map(countTaken);
   }
 
   // Events
@@ -349,14 +357,14 @@ interface class BridgeLibrary implements Finalizable {
       while (events.remaining > 0) {
         final kind = events.uint8();
         final id = events.int64();
-        final payload = events.part(events.uint32());
+        final payload = events.part(events.int64());
         switch (kind) {
           case _Event.result:
             _calls.remove(id)?.onResult(payload);
           case _Event.streamItem:
             _calls[id]?.onItem?.call(payload);
           case _Event.callbackEvent:
-            (_callbacks[id]! as _EventCallback).run(payload);
+            (_callbacks[id]! as _EventCallback).handle(payload);
           case _Event.callbackRequest:
             final callback = _callbacks[id]! as _RequestCallback;
             // A future does not deliver errors to another error zone, so wait for it in the zone of the callback.
@@ -373,11 +381,13 @@ interface class BridgeLibrary implements Finalizable {
 
   Future<void> _answer(_RequestCallback callback, BridgeReader payload) async {
     final request = payload.int64();
-    final reply = await _makeReply(() => callback.run(payload));
-    _withBytes(
+    final reply = await _makeReply(() => callback.handle(payload));
+    final isTaken = _withBytes(
       reply,
       (bytes, count) => _functions.reply(_session, request, bytes, count),
     );
+    // Swift does not wait any more, because the call was cancelled.
+    if (!isTaken) reply.discard();
   }
 
   Future<BridgeWriter> _makeReply(FutureOr<Encode> Function() run) async {
@@ -399,17 +409,19 @@ interface class BridgeLibrary implements Finalizable {
 
   // Callbacks
 
+  // `read` decodes the arguments and `run` calls the function of the user.
+
   /// For `(…) -> Void`. Errors go to the zone of the caller.
-  int addEventCallback(void Function(BridgeReader) run) =>
-      _addCallback(_EventCallback(Zone.current.bindUnaryCallbackGuarded(run)));
+  int addEventCallback<A>(Decode<A> read, void Function(A) run) =>
+      _addCallback(_EventCallback(Zone.current, read, run));
 
   /// For `(…) async throws -> R`.
-  int addRequestCallback(FutureOr<Encode> Function(BridgeReader) run) =>
-      _addCallback(_RequestCallback(Zone.current, run));
+  int addRequestCallback<A>(Decode<A> read, FutureOr<Encode> Function(A) run) =>
+      _addCallback(_RequestCallback(Zone.current, read, run));
 
   /// For `(…) throws -> R`.
-  int addSyncCallback(Encode Function(BridgeReader) run) =>
-      _addCallback(_SyncCallback(run));
+  int addSyncCallback<A>(Decode<A> read, Encode Function(A) run) =>
+      _addCallback(_SyncCallback(read, run));
 
   int _addCallback(Object callback) {
     final id = ++_lastId;
@@ -419,10 +431,10 @@ interface class BridgeLibrary implements Finalizable {
 
   void removeCallback(int id) => _callbacks.remove(id);
 
-  Bytes _runSyncCallback(Pointer<Void> _, int id, Bytes arguments, int length) {
+  Bytes _runSyncCallback(int _, int id, Bytes arguments, int length) {
     var writer = BridgeWriter(this);
     try {
-      final encode = (_callbacks[id]! as _SyncCallback).run(
+      final encode = (_callbacks[id]! as _SyncCallback).handle(
         BridgeReader(
           this,
           length == 0 ? Uint8List(0) : arguments.asTypedList(length),
@@ -446,18 +458,26 @@ final class _Call {
   final void Function(BridgeReader)? onItem;
 }
 
-final class _EventCallback {
-  _EventCallback(this.run);
-  final void Function(BridgeReader) run;
-}
-
-final class _RequestCallback {
-  _RequestCallback(this.zone, this.run);
+final class _EventCallback<A> {
+  _EventCallback(this.zone, this.read, this.run);
   final Zone zone;
-  final FutureOr<Encode> Function(BridgeReader) run;
+  final Decode<A> read;
+  final void Function(A) run;
+  void handle(BridgeReader reader) =>
+      zone.runGuarded(() => run(reader.complete(read)));
 }
 
-final class _SyncCallback {
-  _SyncCallback(this.run);
-  final Encode Function(BridgeReader) run;
+final class _RequestCallback<A> {
+  _RequestCallback(this.zone, this.read, this.run);
+  final Zone zone;
+  final Decode<A> read;
+  final FutureOr<Encode> Function(A) run;
+  FutureOr<Encode> handle(BridgeReader reader) => run(reader.complete(read));
+}
+
+final class _SyncCallback<A> {
+  _SyncCallback(this.read, this.run);
+  final Decode<A> read;
+  final Encode Function(A) run;
+  Encode handle(BridgeReader reader) => run(reader.complete(read));
 }

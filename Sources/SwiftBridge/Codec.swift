@@ -46,7 +46,13 @@ public struct BridgeReader {
 
     public mutating func tag() throws -> Int { Int(try fixed(UInt32.self)) }
 
-    mutating func count() throws -> Int { Int(try fixed(UInt32.self)) }
+    /// The number of elements of a collection. Every element has at least one byte, so a wrong count is an error at
+    /// once and does not cost time or memory.
+    mutating func count() throws -> Int {
+        let count = Int(try fixed(UInt32.self))
+        guard count <= remaining else { throw BridgeCodecError.truncated(needed: count, available: remaining) }
+        return count
+    }
 
     public func finish() throws {
         if remaining != 0 { throw BridgeCodecError.trailingBytes(remaining) }
@@ -190,8 +196,7 @@ extension Array: BridgeCodable where Element: BridgeCodable {
             }
         }
         var result: [Element] = []
-        // A wrong count must not reserve a large amount of memory. Each element has at least one byte or is empty.
-        result.reserveCapacity(Swift.min(count, reader.remaining))
+        result.reserveCapacity(count)
         for _ in 0..<count { result.append(try Element.bridgeRead(&reader)) }
         return result
     }

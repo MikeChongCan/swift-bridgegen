@@ -438,6 +438,78 @@ final List<Check> checks = [
     answer.complete(1);
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }),
+  Check('byte order mark', () async {
+    expect(greet('\ufeff', punctuation: ''), 'Hello, \ufeff');
+    expect(wordCounts('\ufeffa a'), {'\ufeffa': 1, 'a': 1});
+    expect(firstWord('\ufeff\ufeffb'), '\ufeff\ufeffb');
+  }),
+  Check('names of generated code', () async {
+    const names = Names(other: 1, value: 'v', tag: [2]);
+    expect(echoNames(names), names);
+    expect(
+      echoNames(names) == const Names(other: 2, value: 'v', tag: [2]),
+      false,
+    );
+    expect(joinNames('a', 'b', r: 'c', result: 'd'), 'abcd');
+    expect(callNames(5, (a, b) => a * b), 10);
+  }),
+  Check('empty structs', () async {
+    const nothing = Nothing();
+    expect(echoNothing([nothing, nothing, nothing]), [
+      nothing,
+      nothing,
+      nothing,
+    ]);
+  }),
+  Check('numbers that hosts cannot hold', () async {
+    final objects = swiftDebug.objects;
+    await expectError<RangeError>(unreadableTicket);
+    await expectError<RangeError>(() => unreadableTickets().toList());
+    await eventually(
+      () => swiftDebug.objects <= objects,
+      'the objects next to the numbers are free',
+    );
+  }),
+  Check('late answers', () async {
+    final objects = swiftDebug.objects;
+    expect(await askForAccount(() => Account(owner: 'a', balance: 4)), 4);
+    for (var i = 0; i < 10; i++) {
+      final token = CancellationToken();
+      final answer = Completer<Account>();
+      final asked = Completer<void>();
+      final call = askForAccount(() {
+        asked.complete();
+        return answer.future;
+      }, cancellation: token);
+      await asked.future;
+      token.cancel();
+      await expectError<SwiftCancelledException>(() => call);
+      await eventually(
+        () => swiftDebug.pendingRequests == 0,
+        'Swift forgets the request',
+      );
+      final account = Account(owner: 'late', balance: 5);
+      answer.complete(account);
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      account.dispose();
+    }
+    await eventually(
+      () => swiftDebug.objects <= objects + 1,
+      'late objects are free',
+    );
+  }),
+  Check('errors after a cancel', () async {
+    await eventually(() => swiftDebug.runningCalls == 0, 'all calls end');
+    final objects = swiftDebug.objects;
+    await stubbornStream().first;
+    await eventually(() => swiftDebug.runningCalls == 0, 'the stream ends');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(
+      swiftDebug.objects <= objects,
+      true,
+      'the object in the error is free',
+    );
+  }),
   Check('no leaks', () async {
     await eventually(() => swiftDebug.runningCalls == 0, 'all calls end');
     final objects = swiftDebug.objects;

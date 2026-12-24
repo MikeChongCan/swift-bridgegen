@@ -2,110 +2,110 @@
 import SwiftBridge
 
 extension Item: BridgeCodable {
-    public static func bridgeRead(_ reader: inout BridgeReader) throws -> Item {
-        let f0 = try String.bridgeRead(&reader)
-        let f1 = try [UInt8].bridgeRead(&reader)
-        let f2 = try Set<String>.bridgeRead(&reader)
-        let f3 = try [Item].bridgeRead(&reader)
-        let f4 = try Int.bridgeRead(&reader)
-        return Item(name: f0, data: f1, tags: f2, parent: f3, watched: f4)
+    public static func bridgeRead(_ sbg_reader: inout BridgeReader) throws -> Item {
+        let sbg_f0 = try String.bridgeRead(&sbg_reader)
+        let sbg_f1 = try [UInt8].bridgeRead(&sbg_reader)
+        let sbg_f2 = try Set<String>.bridgeRead(&sbg_reader)
+        let sbg_f3 = try [Item].bridgeRead(&sbg_reader)
+        let sbg_f4 = try Int.bridgeRead(&sbg_reader)
+        return Self(name: sbg_f0, data: sbg_f1, tags: sbg_f2, parent: sbg_f3, watched: sbg_f4)
     }
-    public func bridgeWrite(_ writer: inout BridgeWriter) {
-        self.name.bridgeWrite(&writer)
-        self.data.bridgeWrite(&writer)
-        self.tags.bridgeWrite(&writer)
-        self.parent.bridgeWrite(&writer)
-        self.watched.bridgeWrite(&writer)
+    public func bridgeWrite(_ sbg_writer: inout BridgeWriter) {
+        self.name.bridgeWrite(&sbg_writer)
+        self.data.bridgeWrite(&sbg_writer)
+        self.tags.bridgeWrite(&sbg_writer)
+        self.parent.bridgeWrite(&sbg_writer)
+        self.watched.bridgeWrite(&sbg_writer)
     }
 }
 
 extension Point: BridgeCodable {
-    public static func bridgeRead(_ reader: inout BridgeReader) throws -> Point {
-        let f0 = try Double.bridgeRead(&reader)
-        let f1 = try Double.bridgeRead(&reader)
-        return Point(x: f0, y: f1)
+    public static func bridgeRead(_ sbg_reader: inout BridgeReader) throws -> Point {
+        let sbg_f0 = try Double.bridgeRead(&sbg_reader)
+        let sbg_f1 = try Double.bridgeRead(&sbg_reader)
+        return Self(x: sbg_f0, y: sbg_f1)
     }
-    public func bridgeWrite(_ writer: inout BridgeWriter) {
-        self.x.bridgeWrite(&writer)
-        self.y.bridgeWrite(&writer)
+    public func bridgeWrite(_ sbg_writer: inout BridgeWriter) {
+        self.x.bridgeWrite(&sbg_writer)
+        self.y.bridgeWrite(&sbg_writer)
     }
 }
 
 extension Color: BridgeCodable {
-    public static func bridgeRead(_ reader: inout BridgeReader) throws -> Color {
-        let tag = try reader.tag()
-        switch tag {
+    public static func bridgeRead(_ sbg_reader: inout BridgeReader) throws -> Color {
+        let sbg_tag = try sbg_reader.tag()
+        switch sbg_tag {
         case 0:
             return .red
         case 1:
             return .green
         case 2:
             return .blue
-        default: throw BridgeCodecError.invalidTag(type: "Color", tag: tag)
+        default: throw BridgeCodecError.invalidTag(type: "Color", tag: sbg_tag)
         }
     }
-    public func bridgeWrite(_ writer: inout BridgeWriter) {
+    public func bridgeWrite(_ sbg_writer: inout BridgeWriter) {
         switch self {
         case .red:
-            writer.tag(0)
+            sbg_writer.tag(0)
         case .green:
-            writer.tag(1)
+            sbg_writer.tag(1)
         case .blue:
-            writer.tag(2)
+            sbg_writer.tag(2)
         }
     }
 }
 
 extension LoadError: BridgeCodable {
-    public static func bridgeRead(_ reader: inout BridgeReader) throws -> LoadError {
-        let tag = try reader.tag()
-        switch tag {
+    public static func bridgeRead(_ sbg_reader: inout BridgeReader) throws -> LoadError {
+        let sbg_tag = try sbg_reader.tag()
+        switch sbg_tag {
         case 0:
-            let f0 = try String.bridgeRead(&reader)
-            return .missing(f0)
+            let sbg_f0 = try String.bridgeRead(&sbg_reader)
+            return .missing(sbg_f0)
         case 1:
             return .busy
-        default: throw BridgeCodecError.invalidTag(type: "LoadError", tag: tag)
+        default: throw BridgeCodecError.invalidTag(type: "LoadError", tag: sbg_tag)
         }
     }
-    public func bridgeWrite(_ writer: inout BridgeWriter) {
+    public func bridgeWrite(_ sbg_writer: inout BridgeWriter) {
         switch self {
-        case .missing(let f0):
-            writer.tag(0)
-            f0.bridgeWrite(&writer)
+        case .missing(let sbg_f0):
+            sbg_writer.tag(0)
+            sbg_f0.bridgeWrite(&sbg_writer)
         case .busy:
-            writer.tag(1)
+            sbg_writer.tag(1)
         }
     }
 }
 
 extension Shape: BridgeCodable {
-    public static func bridgeRead(_ reader: inout BridgeReader) throws -> Shape {
-        let tag = try reader.tag()
-        switch tag {
+    public static func bridgeRead(_ sbg_reader: inout BridgeReader) throws -> Shape {
+        let sbg_tag = try sbg_reader.tag()
+        switch sbg_tag {
         case 0:
-            let f0 = try Double.bridgeRead(&reader)
-            return .circle(radius: f0)
+            let sbg_f0 = try Double.bridgeRead(&sbg_reader)
+            return .circle(radius: sbg_f0)
         case 1:
-            let f0 = try Shape.bridgeRead(&reader)
-            let f1 = try Shape.bridgeRead(&reader)
-            return .pair(f0, f1)
+            let sbg_f0 = try Shape.bridgeRead(&sbg_reader)
+            let sbg_f1 = try Shape.bridgeRead(&sbg_reader)
+            return .pair(sbg_f0, sbg_f1)
         case 2:
             return .default
-        default: throw BridgeCodecError.invalidTag(type: "Shape", tag: tag)
+        default: throw BridgeCodecError.invalidTag(type: "Shape", tag: sbg_tag)
         }
     }
-    public func bridgeWrite(_ writer: inout BridgeWriter) {
+    public func bridgeWrite(_ sbg_writer: inout BridgeWriter) {
         switch self {
-        case .circle(let f0):
-            writer.tag(0)
-            f0.bridgeWrite(&writer)
-        case .pair(let f0, let f1):
-            writer.tag(1)
-            f0.bridgeWrite(&writer)
-            f1.bridgeWrite(&writer)
+        case .circle(let sbg_f0):
+            sbg_writer.tag(0)
+            sbg_f0.bridgeWrite(&sbg_writer)
+        case .pair(let sbg_f0, let sbg_f1):
+            sbg_writer.tag(1)
+            sbg_f0.bridgeWrite(&sbg_writer)
+            sbg_f1.bridgeWrite(&sbg_writer)
         case .default:
-            writer.tag(2)
+            sbg_writer.tag(2)
         }
     }
 }
@@ -114,10 +114,10 @@ extension Store: BridgeObject {}
 
 extension Worker: BridgeObject {}
 
-private let bridgeErrors: BridgeErrorWriter = { error, writer in
-    if let error = error as? LoadError {
-        writer.tag(0)
-        error.bridgeWrite(&writer)
+private let sbg_errors: BridgeErrorWriter = { sbg_error, sbg_writer in
+    if let sbg_error = sbg_error as? LoadError {
+        sbg_writer.tag(0)
+        sbg_error.bridgeWrite(&sbg_writer)
         return true
     }
     return false
@@ -125,12 +125,12 @@ private let bridgeErrors: BridgeErrorWriter = { error, writer in
 
 @c(sbg_Api__interface_hash)
 public nonisolated func sbg_Api__interface_hash() -> UInt64 {
-    0xbcbbd5625ad6db04
+    0x6fcb02b9ef6f5c4f
 }
 
 @c(sbg_Api__open)
-public nonisolated func sbg_Api__open(_ signal: BridgeSignal?, _ context: Int64, _ message: UnsafeMutableRawPointer?, _ callback: BridgeSyncCallback?) -> UnsafeMutableRawPointer {
-    BridgeSession.open(signal, context, message, callback)
+public nonisolated func sbg_Api__open(_ signal: BridgeSignal?, _ context: Int64, _ callback: BridgeSyncCallback?) -> UnsafeMutableRawPointer {
+    BridgeSession.open(signal, context, callback)
 }
 
 @c(sbg_Api__close)
@@ -154,7 +154,7 @@ public nonisolated func sbg_Api__credit(_ session: UnsafeMutableRawPointer, _ ca
 }
 
 @c(sbg_Api__reply)
-public nonisolated func sbg_Api__reply(_ session: UnsafeMutableRawPointer, _ request: Int64, _ bytes: UnsafePointer<UInt8>?, _ length: Int64) {
+public nonisolated func sbg_Api__reply(_ session: UnsafeMutableRawPointer, _ request: Int64, _ bytes: UnsafePointer<UInt8>?, _ length: Int64) -> Bool {
     BridgeSession.reply(session, request, bytes, length)
 }
 
@@ -184,155 +184,177 @@ public nonisolated func sbg_Api__debug_count(_ kind: Int32) -> Int64 {
 }
 
 @c(sbg_Api_add)
-public nonisolated func sbg_Api_add(_ _a0: Int64, _ _a1: Int64) -> Int64 {
-    let _a0 = Int(_a0)
-    let _a1 = Int(_a1)
-    return Int64(add(_a0, _a1))
+public nonisolated func sbg_Api_add(_ sbg_a0: Int64, _ sbg_a1: Int64) -> Int64 {
+    let sbg_a0 = Int(sbg_a0)
+    let sbg_a1 = Int(sbg_a1)
+    return Int64(add(sbg_a0, sbg_a1))
 }
 
 @c(sbg_Api_add__slots)
-public nonisolated func sbg_Api_add__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
-    return sbg_Api_add(Int64(bridgeSlot: _slots[0]), Int64(bridgeSlot: _slots[1])).bridgeSlot
+public nonisolated func sbg_Api_add__slots(_ sbg_slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_Api_add(Int64(bridgeSlot: sbg_slots[0]), Int64(bridgeSlot: sbg_slots[1])).bridgeSlot
 }
 
 @c(sbg_Api_addDoubles)
-public nonisolated func sbg_Api_addDoubles(_ _a0: Double, _ _a1: Double) -> Double {
-    return add(_a0, _a1)
+public nonisolated func sbg_Api_addDoubles(_ sbg_a0: Double, _ sbg_a1: Double) -> Double {
+    return add(sbg_a0, sbg_a1)
 }
 
 @c(sbg_Api_addDoubles__slots)
-public nonisolated func sbg_Api_addDoubles__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
-    return sbg_Api_addDoubles(Double(bridgeSlot: _slots[0]), Double(bridgeSlot: _slots[1])).bridgeSlot
+public nonisolated func sbg_Api_addDoubles__slots(_ sbg_slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_Api_addDoubles(Double(bridgeSlot: sbg_slots[0]), Double(bridgeSlot: sbg_slots[1])).bridgeSlot
 }
 
 @c(sbg_Api_switch)
-public nonisolated func sbg_Api_switch(_ _session: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
-    bridgeCall(_bytes, _length, bridgeErrors, { _reader in (try String.bridgeRead(&_reader), try Color.bridgeRead(&_reader), try Int.bridgeRead(&_reader), try Double.bridgeRead(&_reader), try String.bridgeRead(&_reader), try [Int].bridgeRead(&_reader), try [UInt8].bridgeRead(&_reader), try Optional<Int>.bridgeRead(&_reader)) }) { _arguments, _writer in
-        let (_a0, _a1, _a2, _a3, _a4, _a5, _a6, _a7) = _arguments
-        let _result = try `switch`(for: _a0, to: _a1, count: _a2, ratio: _a3, text: _a4, list: _a5, bytes: _a6, none: _a7)
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_switch(_ sbg_session: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) -> UnsafeMutablePointer<UInt8>? {
+    bridgeCall(sbg_bytes, sbg_length, sbg_errors, { sbg_reader in
+        let sbg_a0 = try String.bridgeRead(&sbg_reader)
+        let sbg_a1 = try Color.bridgeRead(&sbg_reader)
+        let sbg_a2 = try Int.bridgeRead(&sbg_reader)
+        let sbg_a3 = try Double.bridgeRead(&sbg_reader)
+        let sbg_a4 = try String.bridgeRead(&sbg_reader)
+        let sbg_a5 = try [Int].bridgeRead(&sbg_reader)
+        let sbg_a6 = try [UInt8].bridgeRead(&sbg_reader)
+        let sbg_a7 = try Optional<Int>.bridgeRead(&sbg_reader)
+        return (sbg_a0, sbg_a1, sbg_a2, sbg_a3, sbg_a4, sbg_a5, sbg_a6, sbg_a7)
+    }) { sbg_arguments, sbg_writer in
+        let (sbg_a0, sbg_a1, sbg_a2, sbg_a3, sbg_a4, sbg_a5, sbg_a6, sbg_a7) = sbg_arguments
+        let sbg_result = try `switch`(for: sbg_a0, to: sbg_a1, count: sbg_a2, ratio: sbg_a3, text: sbg_a4, list: sbg_a5, bytes: sbg_a6, none: sbg_a7)
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }
 
 @c(sbg_Api_load)
-public nonisolated func sbg_Api_load(_ _session: UnsafeMutableRawPointer, _ _call: Int64, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) {
-    bridgeAsync(_session, _call, _bytes, _length, bridgeErrors, { _reader in try String.bridgeRead(&_reader) }) { _arguments, _writer in
-        let _a0 = _arguments
-        let _result = try await load(_a0)
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_load(_ sbg_session: UnsafeMutableRawPointer, _ sbg_call: Int64, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) {
+    bridgeAsync(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, { sbg_reader in try String.bridgeRead(&sbg_reader) }) { sbg_arguments, sbg_writer in
+        let sbg_a0 = sbg_arguments
+        let sbg_result = try await load(sbg_a0)
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }
 
 @c(sbg_Api_watch)
-public nonisolated func sbg_Api_watch(_ _session: UnsafeMutableRawPointer, _ _call: Int64, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) {
-    bridgeStream(_session, _call, _bytes, _length, bridgeErrors, { _ in () }) { _ in
+public nonisolated func sbg_Api_watch(_ sbg_session: UnsafeMutableRawPointer, _ sbg_call: Int64, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) {
+    bridgeStream(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, { _ in () }) { _ in
         return watch()
     }
 }
 
 @c(sbg_Api_each)
-public nonisolated func sbg_Api_each(_ _session: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
-    bridgeCall(_bytes, _length, bridgeErrors, { _reader in (try [Int].bridgeRead(&_reader), try _reader.callback(_session)) }) { _arguments, _ in
-        let (_a0, _a1) = _arguments
-        try each(_a0, { _p0, _p1 in try _a1.call({ _writer in _p0.bridgeWrite(&_writer); _p1.bridgeWrite(&_writer) }, { _reader in try Bool.bridgeRead(&_reader) }) })
+public nonisolated func sbg_Api_each(_ sbg_session: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) -> UnsafeMutablePointer<UInt8>? {
+    bridgeCall(sbg_bytes, sbg_length, sbg_errors, { sbg_reader in
+        let sbg_a0 = try [Int].bridgeRead(&sbg_reader)
+        let sbg_a1 = try sbg_reader.callback(sbg_session)
+        return (sbg_a0, sbg_a1)
+    }) { sbg_arguments, _ in
+        let (sbg_a0, sbg_a1) = sbg_arguments
+        try `each`(sbg_a0, { sbg_p0, sbg_p1 in try sbg_a1.call({ sbg_writer in sbg_p0.bridgeWrite(&sbg_writer); sbg_p1.bridgeWrite(&sbg_writer) }, { sbg_reader in try Bool.bridgeRead(&sbg_reader) }) })
     }
 }
 
 @c(sbg_Api_listen)
-public nonisolated func sbg_Api_listen(_ _session: UnsafeMutableRawPointer, _ _call: Int64, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) {
-    bridgeAsync(_session, _call, _bytes, _length, bridgeErrors, { _reader in (try _reader.callback(_session), try _reader.callback(_session)) }) { _arguments, _ in
-        let (_a0, _a1) = _arguments
-        await listen({ _p0 in _a0.post { _writer in _p0.bridgeWrite(&_writer) } }, ask: { try await _a1.request({ _ in }, { _ in () }) })
+public nonisolated func sbg_Api_listen(_ sbg_session: UnsafeMutableRawPointer, _ sbg_call: Int64, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) {
+    bridgeAsync(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, { sbg_reader in
+        let sbg_a0 = try sbg_reader.callback(sbg_session)
+        let sbg_a1 = try sbg_reader.callback(sbg_session)
+        return (sbg_a0, sbg_a1)
+    }) { sbg_arguments, _ in
+        let (sbg_a0, sbg_a1) = sbg_arguments
+        await listen({ sbg_p0 in sbg_a0.post { sbg_writer in sbg_p0.bridgeWrite(&sbg_writer) } }, ask: { try await sbg_a1.request({ _ in }, { _ in () }) })
     }
 }
 
 @c(sbg_Api_Store_init)
-public nonisolated func sbg_Api_Store_init(_ _session: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
-    bridgeCall(_bytes, _length, bridgeErrors, { _ in () }) { _, _writer in
-        let _result = Store()
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_Store_init(_ sbg_session: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) -> UnsafeMutablePointer<UInt8>? {
+    bridgeCall(sbg_bytes, sbg_length, sbg_errors, { _ in () }) { _, sbg_writer in
+        let sbg_result = Store()
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }
 
 @c(sbg_Api_Store_named)
-public nonisolated func sbg_Api_Store_named(_ _session: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
-    bridgeCall(_bytes, _length, bridgeErrors, { _reader in try String.bridgeRead(&_reader) }) { _arguments, _writer in
-        let _a0 = _arguments
-        let _result = try Store(name: _a0)
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_Store_named(_ sbg_session: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) -> UnsafeMutablePointer<UInt8>? {
+    bridgeCall(sbg_bytes, sbg_length, sbg_errors, { sbg_reader in try String.bridgeRead(&sbg_reader) }) { sbg_arguments, sbg_writer in
+        let sbg_a0 = sbg_arguments
+        let sbg_result = try Store(name: sbg_a0)
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }
 
 @c(sbg_Api_Store_shared)
-public nonisolated func sbg_Api_Store_shared(_ _session: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
-    bridgeCall(_bytes, _length, bridgeErrors, { _ in () }) { _, _writer in
-        let _result = Store.shared()
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_Store_shared(_ sbg_session: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) -> UnsafeMutablePointer<UInt8>? {
+    bridgeCall(sbg_bytes, sbg_length, sbg_errors, { _ in () }) { _, sbg_writer in
+        let sbg_result = Store.shared()
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }
 
 @c(sbg_Api_Store_save)
-public nonisolated func sbg_Api_Store_save(_ _session: UnsafeMutableRawPointer, _ _call: Int64, _ _object: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) {
-    bridgeAsync(_session, _call, _bytes, _length, bridgeErrors, { _reader in (Store.bridgeBorrow(_object), try Item.bridgeRead(&_reader)) }) { _arguments, _ in
-        let (_target, _a0) = _arguments
-        await _target.save(_a0)
+public nonisolated func sbg_Api_Store_save(_ sbg_session: UnsafeMutableRawPointer, _ sbg_call: Int64, _ sbg_object: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) {
+    bridgeAsync(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, { sbg_reader in
+        let sbg_target = Store.bridgeBorrow(sbg_object)
+        let sbg_a0 = try Item.bridgeRead(&sbg_reader)
+        return (sbg_target, sbg_a0)
+    }) { sbg_arguments, _ in
+        let (sbg_target, sbg_a0) = sbg_arguments
+        await sbg_target.save(sbg_a0)
     }
 }
 
 @c(sbg_Api_Store_get_size)
-public nonisolated func sbg_Api_Store_get_size(_ _object: UnsafeMutableRawPointer) -> Int32 {
-    let _target = Store.bridgeBorrow(_object)
-    return _target.size
+public nonisolated func sbg_Api_Store_get_size(_ sbg_object: UnsafeMutableRawPointer) -> Int32 {
+    let sbg_target = Store.bridgeBorrow(sbg_object)
+    return sbg_target.size
 }
 
 @c(sbg_Api_Store_get_size__slots)
-public nonisolated func sbg_Api_Store_get_size__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
-    return sbg_Api_Store_get_size(UnsafeMutableRawPointer(bridgeSlot: _slots[0])).bridgeSlot
+public nonisolated func sbg_Api_Store_get_size__slots(_ sbg_slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_Api_Store_get_size(UnsafeMutableRawPointer(bridgeSlot: sbg_slots[0])).bridgeSlot
 }
 
 @c(sbg_Api_Store_set_size)
-public nonisolated func sbg_Api_Store_set_size(_ _object: UnsafeMutableRawPointer, _ _a0: Int32) {
-    let _target = Store.bridgeBorrow(_object)
-    _target.size = _a0
+public nonisolated func sbg_Api_Store_set_size(_ sbg_object: UnsafeMutableRawPointer, _ sbg_a0: Int32) {
+    let sbg_target = Store.bridgeBorrow(sbg_object)
+    sbg_target.size = sbg_a0
 }
 
 @c(sbg_Api_Store_set_size__slots)
-public nonisolated func sbg_Api_Store_set_size__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
-    sbg_Api_Store_set_size(UnsafeMutableRawPointer(bridgeSlot: _slots[0]), Int32(bridgeSlot: _slots[1]))
+public nonisolated func sbg_Api_Store_set_size__slots(_ sbg_slots: UnsafePointer<UInt64>) -> UInt64 {
+    sbg_Api_Store_set_size(UnsafeMutableRawPointer(bridgeSlot: sbg_slots[0]), Int32(bridgeSlot: sbg_slots[1]))
     return 0
 }
 
 @c(sbg_Api_Store_get_title)
-public nonisolated func sbg_Api_Store_get_title(_ _session: UnsafeMutableRawPointer, _ _object: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
-    bridgeCall(_bytes, _length, bridgeErrors, { _ in Store.bridgeBorrow(_object) }) { _arguments, _writer in
-        let _target = _arguments
-        let _result = _target.title
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_Store_get_title(_ sbg_session: UnsafeMutableRawPointer, _ sbg_object: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) -> UnsafeMutablePointer<UInt8>? {
+    bridgeCall(sbg_bytes, sbg_length, sbg_errors, { _ in Store.bridgeBorrow(sbg_object) }) { sbg_arguments, sbg_writer in
+        let sbg_target = sbg_arguments
+        let sbg_result = sbg_target.title
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }
 
 @c(sbg_Api_Worker_id)
-public nonisolated func sbg_Api_Worker_id(_ _session: UnsafeMutableRawPointer, _ _object: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
-    bridgeCall(_bytes, _length, bridgeErrors, { _ in Worker.bridgeBorrow(_object) }) { _arguments, _writer in
-        let _target = _arguments
-        let _result = _target.id()
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_Worker_id(_ sbg_session: UnsafeMutableRawPointer, _ sbg_object: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) -> UnsafeMutablePointer<UInt8>? {
+    bridgeCall(sbg_bytes, sbg_length, sbg_errors, { _ in Worker.bridgeBorrow(sbg_object) }) { sbg_arguments, sbg_writer in
+        let sbg_target = sbg_arguments
+        let sbg_result = sbg_target.id()
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }
 
 @c(sbg_Api_Worker_run)
-public nonisolated func sbg_Api_Worker_run(_ _session: UnsafeMutableRawPointer, _ _call: Int64, _ _object: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) {
-    bridgeAsync(_session, _call, _bytes, _length, bridgeErrors, { _ in Worker.bridgeBorrow(_object) }) { _arguments, _ in
-        let _target = _arguments
-        await _target.run()
+public nonisolated func sbg_Api_Worker_run(_ sbg_session: UnsafeMutableRawPointer, _ sbg_call: Int64, _ sbg_object: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) {
+    bridgeAsync(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, { _ in Worker.bridgeBorrow(sbg_object) }) { sbg_arguments, _ in
+        let sbg_target = sbg_arguments
+        await sbg_target.run()
     }
 }
 
 @c(sbg_Api_Worker_get_state)
-public nonisolated func sbg_Api_Worker_get_state(_ _session: UnsafeMutableRawPointer, _ _call: Int64, _ _object: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) {
-    bridgeAsync(_session, _call, _bytes, _length, bridgeErrors, { _ in Worker.bridgeBorrow(_object) }) { _arguments, _writer in
-        let _target = _arguments
-        let _result = await _target.state
-        _result.bridgeWrite(&_writer)
+public nonisolated func sbg_Api_Worker_get_state(_ sbg_session: UnsafeMutableRawPointer, _ sbg_call: Int64, _ sbg_object: UnsafeMutableRawPointer, _ sbg_bytes: UnsafePointer<UInt8>?, _ sbg_length: Int64) {
+    bridgeAsync(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, { _ in Worker.bridgeBorrow(sbg_object) }) { sbg_arguments, sbg_writer in
+        let sbg_target = sbg_arguments
+        let sbg_result = await sbg_target.state
+        sbg_result.bridgeWrite(&sbg_writer)
     }
 }

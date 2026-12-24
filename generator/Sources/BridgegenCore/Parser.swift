@@ -47,6 +47,8 @@ private final class ModuleParser {
     private var aliases: [String: TypeSyntax] = [:]
     private var activeAliases: Set<String> = []
     private var conformances: [String: Set<String>] = [:]
+    /// The cases without a payload of each enum: the only ones that can be a default value.
+    private var plainCases: [String: Set<String>] = [:]
     private var handled: Set<SyntaxIdentifier> = []
 
     init(name: String, files: [SourceFile]) {
@@ -109,11 +111,16 @@ private final class ModuleParser {
             add(type.name, type.inheritanceClause, .structure, type.attributes)
         } else if let type = item.as(EnumDeclSyntax.self) {
             add(type.name, type.inheritanceClause, .enumeration, type.attributes)
+            plainCases[plain(type.name)] = Set(
+                type.memberBlock.members.compactMap { $0.decl.as(EnumCaseDeclSyntax.self) }.flatMap(\.elements)
+                    .filter { $0.parameterClause == nil }.map { plain($0.name) })
         } else if let type = item.as(ClassDeclSyntax.self) {
             add(type.name, type.inheritanceClause, .object, type.attributes)
         } else if let type = item.as(ActorDeclSyntax.self) {
             add(type.name, type.inheritanceClause, .object, type.attributes)
             conformances[plain(type.name), default: []].insert("Sendable")
+        } else if let type = item.as(ProtocolDeclSyntax.self) {
+            conform(plain(type.name), type.inheritanceClause)
         } else if let type = item.as(ExtensionDeclSyntax.self) {
             conform(type.extendedType.trimmedDescription, type.inheritanceClause)
         } else if let alias = item.as(TypeAliasDeclSyntax.self), alias.genericParameterClause == nil {
@@ -123,18 +130,42 @@ private final class ModuleParser {
 
     private func conform(_ name: String, _ clause: InheritanceClauseSyntax?) {
         for item in clause?.inheritedTypes ?? [] {
-            var type = item.type
-            if let attributed = type.as(AttributedTypeSyntax.self) { type = attributed.baseType }
-            let names = type.as(CompositionTypeSyntax.self)?.elements.map(\.type) ?? [type]
-            for name_ in names {
-                let text = name_.trimmedDescription
-                conformances[name, default: []].insert(text.hasPrefix("Swift.") ? String(text.dropFirst(6)) : text)
-            }
+            conformances[name, default: []].formUnion(names(item.type))
         }
     }
 
+    /// Also through protocols and type aliases of this module.
+    private func conforms(_ name: String, to protocols: Set<String>) -> Bool {
+        var visited: Set<String> = []
+        var open = [name]
+        while let next = open.popLast() {
+            guard visited.insert(next).inserted else { continue }
+            if next != name, protocols.contains(next) { return true }
+            open += conformances[next, default: []]
+            if let alias = aliases[next] { open += names(alias) }
+        }
+        return false
+    }
+
     private func isError(_ name: String) -> Bool {
-        !conformances[name, default: []].isDisjoint(with: ["Error", "LocalizedError", "CustomNSError"])
+        conforms(name, to: ["Error", "LocalizedError", "CustomNSError"])
+    }
+
+    /// The names in `A`, `Swift.A`, `A & B` and `@unchecked A`.
+    private func names(_ type: TypeSyntax) -> [String] {
+        if let attributed = type.as(AttributedTypeSyntax.self) { return names(attributed.baseType) }
+        if let composition = type.as(CompositionTypeSyntax.self) { return composition.elements.flatMap { names($0.type) } }
+        let text = type.trimmedDescription
+        for prefix in ["Swift.", "\(module.name)."] where text.hasPrefix(prefix) { return [String(text.dropFirst(prefix.count))] }
+        return [text]
+    }
+
+    /// The name of a raw type, without `Swift.` and aliases.
+    private func rawTypeName(_ type: TypeSyntax) -> String {
+        var name = names(type).first ?? ""
+        var visited: Set<String> = []
+        while visited.insert(name).inserted, let alias = aliases[name] { name = names(alias).first ?? "" }
+        return name
     }
 
     /// Pass 2: the exported declarations.
@@ -340,7 +371,7 @@ private final class ModuleParser {
         checkGlobalActor(type.attributes)
         if let generics = type.genericParameterClause { error(generics, "a generic enum cannot be exported") }
         let name = plain(type.name)
-        let rawType = type.inheritanceClause?.inheritedTypes.first?.type.trimmedDescription
+        let rawType = type.inheritanceClause?.inheritedTypes.first.map { rawTypeName($0.type) }
         let hasIntegerRaw = rawType.map { integerTypeNames.contains($0) } ?? false
         if let rawType, ["Double", "Float", "Character"].contains(rawType) {
             warning(type.name, "raw values of type \(rawType) are not visible to hosts")
@@ -355,10 +386,10 @@ private final class ModuleParser {
                 var raw: RawValue?
                 if hasIntegerRaw {
                     if let value = element.rawValue?.value {
-                        if let number = Int64(value.trimmedDescription.replacing("_", with: "")) {
+                        if let number = integerLiteral(value).flatMap({ Int64($0) }) {
                             nextRaw = number
                         } else {
-                            error(value, "the raw value must be a decimal integer literal")
+                            error(value, "the raw value must be an integer literal that fits in Int64")
                         }
                     }
                     raw = .integer(nextRaw)
@@ -426,6 +457,12 @@ private final class ModuleParser {
                     declaration.extendedType.trimmedDescription == name
                 {
                     checkGlobalActor(declaration.attributes)
+                    // Members without an access level have the one of the extension.
+                    let exports = declaration.memberBlock.members.contains {
+                        guard let attributes = $0.decl.asProtocol(WithAttributesSyntax.self)?.attributes else { return false }
+                        return self.marker(attributes) != nil
+                    }
+                    if exports { checkAccess(declaration.modifiers) }
                     blocks.append(declaration.memberBlock)
                 }
             }
@@ -512,7 +549,7 @@ private final class ModuleParser {
             error(async, "an async initializer cannot be exported; export a function that returns '\(owner.name)'")
         }
         let name = customName(marker) ?? "init"
-        guard let parameters = parameters(declaration.signature.parameterClause, style: .sync, isIsolated: false) else {
+        guard let parameters = parameters(declaration.signature.parameterClause, style: .sync) else {
             return nil
         }
         return Function(
@@ -539,10 +576,7 @@ private final class ModuleParser {
         let isAsync = effects?.asyncSpecifier != nil || isIsolated
         guard let (result, isStream) = resultType(declaration.signature.returnClause?.type) else { return nil }
         let style: CallStyle = isStream ? .stream : isAsync ? .async : .sync
-        guard
-            let parameters = parameters(
-                declaration.signature.parameterClause, style: style, isIsolated: isIsolated)
-        else { return nil }
+        guard let parameters = parameters(declaration.signature.parameterClause, style: style) else { return nil }
         let name = customName(marker) ?? swiftName
         let scope = owner.map { "\($0.name)_" } ?? ""
         return Function(
@@ -552,7 +586,7 @@ private final class ModuleParser {
             location: location(declaration.name))
     }
 
-    private func parameters(_ clause: FunctionParameterClauseSyntax, style: CallStyle, isIsolated: Bool) -> [Parameter]? {
+    private func parameters(_ clause: FunctionParameterClauseSyntax, style: CallStyle) -> [Parameter]? {
         var result: [Parameter] = []
         var isValid = true
         for parameter in clause.parameters {
@@ -571,7 +605,7 @@ private final class ModuleParser {
             if let expression = parameter.defaultValue?.value {
                 defaultValue = literal(expression, type)
                 if defaultValue == nil {
-                    warning(expression, "this default value is not a simple literal, so hosts must always pass '\(label ?? internalName ?? "_")'")
+                    warning(expression, "this default value is not a simple literal or an enum case, so hosts must always pass '\(label ?? internalName ?? "_")'")
                 } else if label == nil {
                     defaultValue = nil
                     warning(expression, "a parameter without a label cannot have a default value in hosts, so they must always pass it")
@@ -801,7 +835,8 @@ private final class ModuleParser {
     private func literal(_ expression: ExprSyntax, _ parameter: ParameterType) -> DefaultValue? {
         guard case .value(var type) = parameter else { return nil }
         if expression.is(NilLiteralExprSyntax.self) { return .null }
-        if case .optional(let wrapped) = type { type = wrapped }
+        var isOptional = false
+        if case .optional(let wrapped) = type { (type, isOptional) = (wrapped, true) }
         let isFloating = type == .scalar(.double) || type == .scalar(.float)
         if let value = expression.as(BooleanLiteralExprSyntax.self) {
             return .bool(value.literal.tokenKind == .keyword(.true))
@@ -817,20 +852,31 @@ private final class ModuleParser {
         if let member = expression.as(MemberAccessExprSyntax.self), case .enumeration(let name) = type,
             member.base == nil || member.base?.trimmedDescription == name
         {
-            return .enumCase(plain(member.declName.baseName))
+            let element = plain(member.declName.baseName)
+            // For Swift, `.none` is the nil of the optional, not a case.
+            if isOptional, member.base == nil, element == "none" { return .null }
+            // Everything else can be a static property.
+            return plainCases[name, default: []].contains(element) ? .enumCase(element) : nil
         }
-        var number = expression
-        var sign = ""
-        if let prefix = expression.as(PrefixOperatorExprSyntax.self), prefix.operator.text == "-" {
-            sign = "-"
-            number = prefix.expression
-        }
+        if let value = integerLiteral(expression) { return isFloating ? .floating("\(value).0") : .integer(value) }
+        let (sign, number) = splitSign(expression)
         let digits = number.trimmedDescription.replacing("_", with: "")
-        if number.is(IntegerLiteralExprSyntax.self), let value = parseInteger(digits) {
-            return isFloating ? .floating("\(sign)\(value).0") : .integer("\(sign)\(value)")
-        }
         if number.is(FloatLiteralExprSyntax.self), isFloating, !digits.hasPrefix("0x") { return .floating(sign + digits) }
         return nil
+    }
+
+    private func splitSign(_ expression: ExprSyntax) -> (String, ExprSyntax) {
+        guard let prefix = expression.as(PrefixOperatorExprSyntax.self), prefix.operator.text == "-" else {
+            return ("", expression)
+        }
+        return ("-", prefix.expression)
+    }
+
+    /// The decimal text of an integer literal in any notation.
+    private func integerLiteral(_ expression: ExprSyntax) -> String? {
+        let (sign, number) = splitSign(expression)
+        guard number.is(IntegerLiteralExprSyntax.self) else { return nil }
+        return parseInteger(number.trimmedDescription.replacing("_", with: "")).map { "\($0 == 0 ? "" : sign)\($0)" }
     }
 
     private func parseInteger(_ text: String) -> UInt64? {
@@ -860,29 +906,72 @@ private final class ModuleParser {
         diagnostics.append(Diagnostic(severity: .error, message: message, location: location))
     }
 
+    /// Checks that hold for every host. Emitters check the names of their language.
     private func checkNames() {
-        var symbols: [String: SourceLocation] = [:]
-        for function in module.allFunctions {
-            if let first = symbols[function.symbol] {
-                fail(
-                    function.location,
-                    "'\(function.name)' is already exported at \(first.file):\(first.line). Hosts have no overloads; use @\(markerName)(\"otherName\")")
+        func check(_ name: String, _ location: SourceLocation) {
+            if !isIdentifier(name) {
+                fail(location, "the name '\(name)' has characters that not every host accepts; use ASCII letters, digits and '_'")
+            } else if name == "Self" {
+                fail(location, "a declaration with the name 'Self' hides the type 'Self' in the generated code; rename it")
+            } else if name.hasPrefix(reservedPrefix) {
+                fail(location, "names that start with '\(reservedPrefix)' are for generated code")
             }
-            symbols[function.symbol] = function.location
+        }
+        var symbols: [String: SourceLocation?] = [:]
+        for name in runtimeFunctions { symbols["\(module.symbolPrefix)__\(name)"] = .some(nil) }
+        for function in module.allFunctions {
+            check(function.name, function.location)
+            check(function.swiftName, function.location)
+            for parameter in function.parameters { check(parameter.name, function.location) }
+            for symbol in function.symbols {
+                switch symbols.updateValue(function.location, forKey: symbol) {
+                case nil: continue
+                case .some(nil):
+                    fail(function.location, "'\(function.name)' would have the same C symbol as the bridge itself; use @\(markerName)(\"otherName\")")
+                case .some(let first?):
+                    fail(
+                        function.location,
+                        "'\(function.name)' is already exported at \(first.file):\(first.line), or has the same C symbol '\(symbol)'. Hosts have no overloads; use @\(markerName)(\"otherName\")")
+                }
+                break
+            }
+        }
+        for type in module.structures {
+            check(type.name, type.location)
+            for field in type.fields {
+                let name = field.label ?? "_"
+                check(name, type.location)
+                if kinds[name] != nil {
+                    fail(type.location, "the property '\(name)' hides the type '\(name)' in the generated code; rename it")
+                }
+            }
         }
         for type in module.enumerations {
+            check(type.name, type.location)
+            var cases: Set<String> = []
             for element in type.cases {
-                let labels = element.payload.compactMap(\.label)
-                if Set(labels).count != labels.count {
-                    fail(type.location, "case '\(element.name)' has two payload values with the same label")
+                check(element.name, type.location)
+                if !cases.insert(element.name).inserted {
+                    fail(type.location, "'\(type.name)' has two cases with the name '\(element.name)'; hosts tell cases apart by name")
+                }
+                let names = element.payload.indices.map(element.payloadName)
+                for name in names { check(name, type.location) }
+                if Set(names).count != names.count {
+                    fail(type.location, "case '\(element.name)' has two payload values with the same name in hosts (\(names.joined(separator: ", ")))")
                 }
             }
         }
         for type in module.classes {
-            let members = type.methods.map { ($0.name, $0.location) } + type.properties.map { ($0.name, $0.getter.location) }
+            check(type.name, type.location)
+            let members =
+                (type.methods + type.initializers.filter { $0.name != "init" }).map { ($0.name, $0.location) }
+                + type.properties.map { ($0.name, $0.getter.location) }
             var seen: Set<String> = []
-            for (name, location) in members where !seen.insert(name).inserted {
-                fail(location, "'\(type.name)' exports two members with the name '\(name)'; use @\(markerName)(\"otherName\")")
+            for (name, location) in members {
+                if !seen.insert(name).inserted {
+                    fail(location, "'\(type.name)' exports two members with the name '\(name)'; use @\(markerName)(\"otherName\")")
+                }
+                if reservedMemberNames.contains(name) { fail(location, "a member cannot have the name '\(name)'; Swift or the generated code uses it") }
             }
         }
     }
@@ -891,7 +980,7 @@ private final class ModuleParser {
     private func checkSendable() {
         func check(_ function: Function, _ types: [TypeRef]) {
             for name in types.reduce(into: Set<String>(), { objects(in: $1, &$0) }).sorted()
-            where !conformances[name, default: []].contains("Sendable") {
+            where !conforms(name, to: ["Sendable"]) {
                 fail(
                     function.location,
                     "'\(function.name)' runs in a Swift task and uses the class '\(name)', which other threads can use at the same time; make '\(name)' Sendable or an actor")
@@ -939,7 +1028,15 @@ private let integerTypeNames: Set<String> = [
 
 private let reservedTypeNames: Set<String> = Set(Scalar.allCases.map(\.rawValue)).union([
     "String", "Array", "Dictionary", "Set", "Optional", "Void", "AsyncStream", "AsyncThrowingStream", "AsyncSequence",
-])
+    // The generated Swift code uses these.
+    "Error", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64", "Double", "Float",
+    "UnsafePointer", "UnsafeMutablePointer", "UnsafeMutableRawPointer", "SwiftBridge", "BridgeCallback", "BridgeCodable",
+    "BridgeCodecError", "BridgeErrorWriter", "BridgeObject", "BridgeReader", "BridgeSession", "BridgeSignal",
+    "BridgeSyncCallback", "BridgeWriter",
+]).union(swiftKeywords).union(reservedMemberNames)
+
+/// Members that the runtime adds to exported types, and names that Swift does not accept after a dot.
+private let reservedMemberNames: Set<String> = ["bridgeBorrow", "bridgeRead", "bridgeWrite", "Protocol", "Type", "self"]
 
 private func isMarker(_ attribute: AttributeSyntax) -> Bool {
     let name = attribute.attributeName.trimmedDescription
@@ -947,11 +1044,6 @@ private func isMarker(_ attribute: AttributeSyntax) -> Bool {
 }
 
 private func plain(_ token: TokenSyntax) -> String { token.text.replacing("`", with: "") }
-
-private func isIdentifier(_ text: String) -> Bool {
-    guard let first = text.unicodeScalars.first, first == "_" || first.properties.isAlphabetic else { return false }
-    return text.unicodeScalars.allSatisfy { $0.isASCII && ($0 == "_" || $0.properties.isAlphabetic || ("0"..."9").contains($0)) }
-}
 
 private final class MarkerVisitor: SyntaxVisitor {
     var markers: [AttributeSyntax] = []

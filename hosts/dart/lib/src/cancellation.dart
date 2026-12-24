@@ -20,6 +20,8 @@ final class CancellationToken {
 
 /// For the runtime only.
 extension CancellationListeners on CancellationToken {
-  void addListener(void Function() listener) => _listeners.add(listener);
+  /// Calls [listener] now if the token is already cancelled.
+  void addListener(void Function() listener) =>
+      _isCancelled ? listener() : _listeners.add(listener);
   void removeListener(void Function() listener) => _listeners.remove(listener);
 }

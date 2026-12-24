@@ -28,13 +28,16 @@ private enum Accessor { case get, set }
 private func emitCodec(_ type: Structure, _ out: inout Printer) {
     out.line()
     out.block("extension \(type.name): BridgeCodable {") { out in
-        out.block("public static func bridgeRead(_ reader: inout BridgeReader) throws -> \(type.name) {") { out in
-            for (index, field) in type.fields.enumerated() { out.line("let f\(index) = \(read(field.type))") }
-            let arguments = type.fields.enumerated().map { "\(label($1.label ?? "_")): f\($0)" }
-            out.line("return \(type.name)(\(arguments.joined(separator: ", ")))")
+        out.block("public static func bridgeRead(_ sbg_reader: inout BridgeReader) throws -> \(type.name) {") { out in
+            // An empty struct has one byte, so that every value has a size.
+            if type.fields.isEmpty { out.line("_ = try sbg_reader.fixed(UInt8.self)") }
+            for (index, field) in type.fields.enumerated() { out.line("let sbg_f\(index) = \(read(field.type))") }
+            let arguments = type.fields.enumerated().map { "\(label($1.label ?? "_")): sbg_f\($0)" }
+            out.line("return Self(\(arguments.joined(separator: ", ")))")
         }
-        out.block("public func bridgeWrite(_ writer: inout BridgeWriter) {") { out in
-            for field in type.fields { out.line("self.\(member(field.label ?? "_")).bridgeWrite(&writer)") }
+        out.block("public func bridgeWrite(_ sbg_writer: inout BridgeWriter) {") { out in
+            if type.fields.isEmpty { out.line("sbg_writer.fixed(0 as UInt8)") }
+            for field in type.fields { out.line("self.\(member(field.label ?? "_")).bridgeWrite(&sbg_writer)") }
         }
     }
 }
@@ -42,33 +45,33 @@ private func emitCodec(_ type: Structure, _ out: inout Printer) {
 private func emitCodec(_ type: Enumeration, _ out: inout Printer) {
     out.line()
     out.block("extension \(type.name): BridgeCodable {") { out in
-        out.block("public static func bridgeRead(_ reader: inout BridgeReader) throws -> \(type.name) {") { out in
-            out.line("let tag = try reader.tag()")
-            out.line("switch tag {")
+        out.block("public static func bridgeRead(_ sbg_reader: inout BridgeReader) throws -> \(type.name) {") { out in
+            out.line("let sbg_tag = try sbg_reader.tag()")
+            out.line("switch sbg_tag {")
             for (index, element) in type.cases.enumerated() {
                 out.line("case \(index):")
                 out.indented { out in
                     for (position, field) in element.payload.enumerated() {
-                        out.line("let f\(position) = \(read(field.type))")
+                        out.line("let sbg_f\(position) = \(read(field.type))")
                     }
                     let arguments = element.payload.enumerated().map { position, field in
-                        (field.label.map { "\(label($0)): " } ?? "") + "f\(position)"
+                        (field.label.map { "\(label($0)): " } ?? "") + "sbg_f\(position)"
                     }
                     out.line(
                         "return .\(member(element.name))" + (arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))"))
                 }
             }
-            out.line("default: throw BridgeCodecError.invalidTag(type: \"\(type.name)\", tag: tag)")
+            out.line("default: throw BridgeCodecError.invalidTag(type: \"\(type.name)\", tag: sbg_tag)")
             out.line("}")
         }
-        out.block("public func bridgeWrite(_ writer: inout BridgeWriter) {") { out in
+        out.block("public func bridgeWrite(_ sbg_writer: inout BridgeWriter) {") { out in
             out.line("switch self {")
             for (index, element) in type.cases.enumerated() {
-                let names = element.payload.indices.map { "let f\($0)" }
+                let names = element.payload.indices.map { "let sbg_f\($0)" }
                 out.line("case .\(member(element.name))" + (names.isEmpty ? "" : "(\(names.joined(separator: ", ")))") + ":")
                 out.indented { out in
-                    out.line("writer.tag(\(index))")
-                    for position in element.payload.indices { out.line("f\(position).bridgeWrite(&writer)") }
+                    out.line("sbg_writer.tag(\(index))")
+                    for position in element.payload.indices { out.line("sbg_f\(position).bridgeWrite(&sbg_writer)") }
                 }
             }
             out.line("}")
@@ -78,11 +81,11 @@ private func emitCodec(_ type: Enumeration, _ out: inout Printer) {
 
 private func emitErrors(_ module: Module, _ out: inout Printer) {
     out.line()
-    out.block("private let bridgeErrors: BridgeErrorWriter = { error, writer in") { out in
+    out.block("private let sbg_errors: BridgeErrorWriter = { sbg_error, sbg_writer in") { out in
         for (index, type) in module.errors.enumerated() {
-            out.block("if let error = error as? \(type.name) {") { out in
-                out.line("writer.tag(\(index))")
-                out.line("error.bridgeWrite(&writer)")
+            out.block("if let sbg_error = sbg_error as? \(type.name) {") { out in
+                out.line("sbg_writer.tag(\(index))")
+                out.line("sbg_error.bridgeWrite(&sbg_writer)")
                 out.line("return true")
             }
         }
@@ -98,8 +101,8 @@ private func emitRuntime(_ module: Module, _ out: inout Printer) {
         ("interface_hash", "", "UInt64", hex(module.interfaceHash)),
         (
             "open",
-            "_ signal: BridgeSignal?, _ context: Int64, _ message: \(raw)?, _ callback: BridgeSyncCallback?",
-            raw, "BridgeSession.open(signal, context, message, callback)"
+            "_ signal: BridgeSignal?, _ context: Int64, _ callback: BridgeSyncCallback?",
+            raw, "BridgeSession.open(signal, context, callback)"
         ),
         ("close", "_ session: \(raw)", "", "BridgeSession.close(session)"),
         ("drain", "_ session: \(raw)", block, "BridgeSession.drain(session)"),
@@ -109,7 +112,7 @@ private func emitRuntime(_ module: Module, _ out: inout Printer) {
             "BridgeSession.addCredit(session, call, count)"
         ),
         (
-            "reply", "_ session: \(raw), _ request: Int64, _ bytes: \(bytes), _ length: Int64", "",
+            "reply", "_ session: \(raw), _ request: Int64, _ bytes: \(bytes), _ length: Int64", "Bool",
             "BridgeSession.reply(session, request, bytes, length)"
         ),
         ("alloc", "_ length: Int64", block, "bridgeAllocateBlock(length)"),
@@ -118,6 +121,7 @@ private func emitRuntime(_ module: Module, _ out: inout Printer) {
         ("release", "_ object: \(raw)", "", "bridgeReleaseObject(object)"),
         ("debug_count", "_ kind: Int32", "Int64", "bridgeDebugCount(kind)"),
     ]
+    assert(functions.map(\.name) == runtimeFunctions)
     for function in functions {
         out.line()
         let symbol = "\(module.symbolPrefix)__\(function.name)"
@@ -135,34 +139,37 @@ private func emitThunk(_ function: Function, owner: Class?, accessor: Accessor? 
         return
     }
     let isMethod = function.kind == .method
-    var parameters = ["_ _session: UnsafeMutableRawPointer"]
-    if function.style != .sync { parameters.append("_ _call: Int64") }
-    if isMethod { parameters.append("_ _object: UnsafeMutableRawPointer") }
-    parameters += ["_ _bytes: UnsafePointer<UInt8>?", "_ _length: Int64"]
+    var parameters = ["_ sbg_session: UnsafeMutableRawPointer"]
+    if function.style != .sync { parameters.append("_ sbg_call: Int64") }
+    if isMethod { parameters.append("_ sbg_object: UnsafeMutableRawPointer") }
+    parameters += ["_ sbg_bytes: UnsafePointer<UInt8>?", "_ sbg_length: Int64"]
 
-    // The names start with an underscore, so that they do not hide a function of the user.
+    // The names have the reserved prefix, so that they do not hide a function of the user.
     var names: [String] = []
     var values: [String] = []
     if isMethod, let owner {
-        names.append("_target")
-        values.append("\(owner.name).bridgeBorrow(_object)")
+        names.append("sbg_target")
+        values.append("\(owner.name).bridgeBorrow(sbg_object)")
     }
     for (index, parameter) in function.parameters.enumerated() {
-        names.append("_a\(index)")
+        names.append("sbg_a\(index)")
         switch parameter.type {
-        case .value(let type): values.append(read(type, from: "_reader"))
-        case .callback: values.append("try _reader.callback(_session)")
+        case .value(let type): values.append(read(type))
+        case .callback: values.append("try sbg_reader.callback(sbg_session)")
         }
     }
     let decode: String
     switch values.count {
     case 0: decode = "{ _ in () }"
-    case 1: decode = "{ _reader in \(values[0]) }"
-    default: decode = "{ _reader in (\(values.joined(separator: ", "))) }"
+    case 1: decode = "{ sbg_reader in \(values[0]) }"
+    default:
+        // One statement for each value: Swift checks the types of one long tuple too slowly.
+        let lines = zip(names, values).map { "    let \($0) = \($1)\n" }.joined()
+        decode = "{ sbg_reader in\n\(lines)    return (\(names.joined(separator: ", ")))\n}"
     }
     // Without values to read, `reader` would be unused.
     let usesReader = !function.parameters.isEmpty
-    let decodeText = usesReader ? decode : decode.replacing("{ _reader in", with: "{ _ in")
+    let decodeText = usesReader ? decode : decode.replacing("{ sbg_reader in", with: "{ _ in")
 
     let call = invocation(function, owner: owner, accessor: accessor)
     let head: String
@@ -171,14 +178,14 @@ private func emitThunk(_ function: Function, owner: Class?, accessor: Accessor? 
     case .sync:
         out.block(
             "public nonisolated func \(function.symbol)(\(parameters.joined(separator: ", "))) -> UnsafeMutablePointer<UInt8>? {"
-        ) { out in emitBody(&out, "bridgeCall(_bytes, _length, bridgeErrors, \(decodeText))", "_arguments, _writer") }
+        ) { out in emitBody(&out, "bridgeCall(sbg_bytes, sbg_length, sbg_errors, \(decodeText))", "sbg_arguments, sbg_writer") }
         return
     case .async:
-        head = "bridgeAsync(_session, _call, _bytes, _length, bridgeErrors, \(decodeText))"
-        trailing = "_arguments, _writer"
+        head = "bridgeAsync(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, \(decodeText))"
+        trailing = "sbg_arguments, sbg_writer"
     case .stream:
-        head = "bridgeStream(_session, _call, _bytes, _length, bridgeErrors, \(decodeText))"
-        trailing = "_arguments"
+        head = "bridgeStream(sbg_session, sbg_call, sbg_bytes, sbg_length, sbg_errors, \(decodeText))"
+        trailing = "sbg_arguments"
     }
     out.block("public nonisolated func \(function.symbol)(\(parameters.joined(separator: ", "))) {") { out in
         emitBody(&out, head, trailing)
@@ -186,20 +193,20 @@ private func emitThunk(_ function: Function, owner: Class?, accessor: Accessor? 
 
     func emitBody(_ out: inout Printer, _ head: String, _ trailing: String) {
         var closureParameters = trailing
-        if names.isEmpty { closureParameters = closureParameters.replacing("_arguments", with: "_") }
+        if names.isEmpty { closureParameters = closureParameters.replacing("sbg_arguments", with: "_") }
         let writes = function.style != .stream && function.result != .void
-        if function.style != .stream, !writes { closureParameters = closureParameters.replacing("_writer", with: "_") }
+        if function.style != .stream, !writes { closureParameters = closureParameters.replacing("sbg_writer", with: "_") }
         out.block("\(head) { \(closureParameters) in") { out in
             if names.count == 1 {
-                out.line("let \(names[0]) = _arguments")
+                out.line("let \(names[0]) = sbg_arguments")
             } else if !names.isEmpty {
-                out.line("let (\(names.joined(separator: ", "))) = _arguments")
+                out.line("let (\(names.joined(separator: ", "))) = sbg_arguments")
             }
             if function.style == .stream {
                 out.line("return \(call)")
             } else if writes {
-                out.line("let _result = \(call)")
-                out.line("_result.bridgeWrite(&_writer)")
+                out.line("let sbg_result = \(call)")
+                out.line("sbg_result.bridgeWrite(&sbg_writer)")
             } else {
                 out.line(call)
             }
@@ -209,16 +216,16 @@ private func emitThunk(_ function: Function, owner: Class?, accessor: Accessor? 
 
 private func emitDirectThunk(_ function: Function, owner: Class?, accessor: Accessor?, _ out: inout Printer) {
     var parameters: [String] = []
-    if function.kind == .method { parameters.append("_ _object: UnsafeMutableRawPointer") }
+    if function.kind == .method { parameters.append("_ sbg_object: UnsafeMutableRawPointer") }
     for (index, parameter) in function.parameters.enumerated() {
         guard case .value(let type) = parameter.type else { continue }
-        parameters.append("_ _a\(index): \(cType(type))")
+        parameters.append("_ sbg_a\(index): \(cType(type))")
     }
     let result = function.result == .void ? "" : " -> \(cType(function.result))"
     out.block("public nonisolated func \(function.symbol)(\(parameters.joined(separator: ", ")))\(result) {") { out in
-        if function.kind == .method, let owner { out.line("let _target = \(owner.name).bridgeBorrow(_object)") }
+        if function.kind == .method, let owner { out.line("let sbg_target = \(owner.name).bridgeBorrow(sbg_object)") }
         for (index, parameter) in function.parameters.enumerated() where parameter.type == .value(.scalar(.int)) {
-            out.line("let _a\(index) = Int(_a\(index))")
+            out.line("let sbg_a\(index) = Int(sbg_a\(index))")
         }
         let call = invocation(function, owner: owner, accessor: accessor)
         out.line(function.result == .scalar(.int) ? "return Int64(\(call))" : function.result == .void ? call : "return \(call)")
@@ -229,11 +236,11 @@ private func emitDirectThunk(_ function: Function, owner: Class?, accessor: Acce
     for parameter in function.parameters {
         if case .value(let type) = parameter.type { types.append(cType(type)) }
     }
-    let slots = types.enumerated().map { "\($1)(bridgeSlot: _slots[\($0)])" }
+    let slots = types.enumerated().map { "\($1)(bridgeSlot: sbg_slots[\($0)])" }
     let call = "\(function.symbol)(\(slots.joined(separator: ", ")))"
     out.line()
-    out.line("@c(\(function.symbol)__slots)")
-    out.block("public nonisolated func \(function.symbol)__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {") { out in
+    out.line("@c(\(function.slotsSymbol))")
+    out.block("public nonisolated func \(function.slotsSymbol)(_ sbg_slots: UnsafePointer<UInt64>) -> UInt64 {") { out in
         if function.result == .void {
             out.line(call)
             out.line("return 0")
@@ -243,30 +250,30 @@ private func emitDirectThunk(_ function: Function, owner: Class?, accessor: Acce
     }
 }
 
-/// The call of the user's function, with `_a0`, `_a1` … as arguments.
+/// The call of the user's function, with `sbg_a0`, `sbg_a1` … as arguments.
 private func invocation(_ function: Function, owner: Class?, accessor: Accessor?) -> String {
     let receiver: String
     switch function.kind {
     case .free, .initializer: receiver = ""
-    case .method: receiver = "_target."
+    case .method: receiver = "sbg_target."
     case .staticMethod: receiver = "\(owner?.name ?? "")."
     }
     let name: String
     switch function.kind {
     case .initializer: name = function.swiftName
-    case .free: name = keywords.contains(function.swiftName) ? "`\(function.swiftName)`" : function.swiftName
+    case .free: name = swiftKeywords.contains(function.swiftName) ? "`\(function.swiftName)`" : function.swiftName
     case .method, .staticMethod: name = member(function.swiftName)
     }
     var text: String
     switch accessor {
     case .get: text = receiver + name
-    case .set: return "\(receiver)\(name) = _a0"
+    case .set: return "\(receiver)\(name) = sbg_a0"
     case nil:
         let arguments = function.parameters.enumerated().map { index, parameter -> String in
             let prefix = parameter.label.map { "\(label($0)): " } ?? ""
             switch parameter.type {
-            case .value: return "\(prefix)_a\(index)"
-            case .callback(let callback): return prefix + closure(callback, "_a\(index)")
+            case .value: return "\(prefix)sbg_a\(index)"
+            case .callback(let callback): return prefix + closure(callback, "sbg_a\(index)")
             }
         }
         text = "\(receiver)\(name)(\(arguments.joined(separator: ", ")))"
@@ -277,12 +284,12 @@ private func invocation(_ function: Function, owner: Class?, accessor: Accessor?
 }
 
 private func closure(_ callback: Callback, _ name: String) -> String {
-    let parameters = callback.parameters.indices.map { "_p\($0)" }
+    let parameters = callback.parameters.indices.map { "sbg_p\($0)" }
     let head = parameters.isEmpty ? "" : "\(parameters.joined(separator: ", ")) in "
     let write =
         parameters.isEmpty
-        ? "{ _ in }" : "{ _writer in \(parameters.map { "\($0).bridgeWrite(&_writer)" }.joined(separator: "; ")) }"
-    let readResult = callback.result == .void ? "{ _ in () }" : "{ _reader in \(read(callback.result, from: "_reader")) }"
+        ? "{ _ in }" : "{ sbg_writer in \(parameters.map { "\($0).bridgeWrite(&sbg_writer)" }.joined(separator: "; ")) }"
+    let readResult = callback.result == .void ? "{ _ in () }" : "{ sbg_reader in \(read(callback.result)) }"
     switch callback.style {
     case .event: return "{ \(head)\(name).post \(write) }"
     case .request: return "{ \(head)try await \(name).request(\(write), \(readResult)) }"
@@ -290,10 +297,10 @@ private func closure(_ callback: Callback, _ name: String) -> String {
     }
 }
 
-private func read(_ type: TypeRef, from reader: String = "reader") -> String {
+private func read(_ type: TypeRef) -> String {
     switch type {
-    case .optional(let wrapped): return "try Optional<\(wrapped.swift)>.bridgeRead(&\(reader))"
-    default: return "try \(type.swift).bridgeRead(&\(reader))"
+    case .optional(let wrapped): return "try Optional<\(wrapped.swift)>.bridgeRead(&sbg_reader)"
+    default: return "try \(type.swift).bridgeRead(&sbg_reader)"
     }
 }
 
@@ -311,11 +318,3 @@ private func member(_ name: String) -> String {
 
 // All keywords except these work as argument labels.
 private func label(_ name: String) -> String { ["inout", "var", "let"].contains(name) ? "`\(name)`" : name }
-
-private let keywords: Set<String> = [
-    "Any", "Self", "as", "associatedtype", "break", "case", "catch", "class", "continue", "default", "defer", "deinit", "do",
-    "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard", "if", "import", "in", "init",
-    "inout", "internal", "is", "let", "nil", "operator", "precedencegroup", "private", "protocol", "public", "repeat",
-    "rethrows", "return", "self", "static", "struct", "subscript", "super", "switch", "throw", "throws", "true", "try",
-    "typealias", "var", "where", "while",
-]

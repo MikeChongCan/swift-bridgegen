@@ -32,5 +32,11 @@
   "parallel callbacks",
   "callback lifetime",
   "cancel during a callback",
+  "byte order mark",
+  "names of generated code",
+  "empty structs",
+  "numbers that hosts cannot hold",
+  "late answers",
+  "errors after a cancel",
   "no leaks"
 ]

@@ -109,13 +109,22 @@ void main() {
     ]) {
       expect(() => _write(write), throwsRangeError);
     }
-    expect(() => _reader(List.filled(8, 0xff)).uint(), throwsRangeError);
+    expect(
+      () => _reader(List.filled(8, 0xff)).complete((r) => r.uint()),
+      throwsRangeError,
+    );
   });
 
   test('truncated bytes', () {
     expect(() => _reader([1, 2]).int64(), throwsA(isA<SwiftBridgeException>()));
     expect(
       () => _reader([9, 0, 0, 0, 1]).string(),
+      throwsA(isA<SwiftBridgeException>()),
+    );
+    // A wrong count is an error at once, before any element.
+    expect(
+      () =>
+          _reader([255, 255, 255, 255, 1]).list(() => fail('read an element')),
       throwsA(isA<SwiftBridgeException>()),
     );
   });

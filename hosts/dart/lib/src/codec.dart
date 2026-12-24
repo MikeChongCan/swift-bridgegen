@@ -160,6 +160,8 @@ final class BridgeReader {
   final Uint8List _bytes;
   final ByteData _data;
   int _offset = 0;
+  final List<SwiftObject> _objects = [];
+  RangeError? _failure;
 
   int get remaining => _bytes.length - _offset;
 
@@ -183,6 +185,23 @@ final class BridgeReader {
     );
   }
 
+  /// Reads a value to its end, also if a number does not fit. Only then it throws, and releases the objects in the
+  /// value. An error in the middle would lose the objects after it.
+  T complete<T>(T Function(BridgeReader) read) {
+    final value = read(this);
+    final failure = _failure;
+    if (failure == null) return value;
+    discard();
+    throw failure;
+  }
+
+  /// Releases the objects of a value that nobody gets.
+  void discard() {
+    for (final object in _objects) {
+      object.dispose();
+    }
+  }
+
   bool boolean() => uint8() != 0;
   int int8() => _data.getInt8(_take(1));
   int int16() => _data.getInt16(_take(2), Endian.little);
@@ -195,7 +214,7 @@ final class BridgeReader {
   int uint() {
     final value = int64();
     if (value < 0) {
-      throw RangeError(
+      _failure ??= RangeError(
         'a UInt from Swift does not fit in a Dart int; use UInt64 in Swift',
       );
     }
@@ -208,8 +227,19 @@ final class BridgeReader {
 
   String string() {
     final count = uint32();
-    final at = _take(count);
-    return utf8.decode(Uint8List.sublistView(_bytes, at, at + count));
+    var start = _take(count);
+    final end = start + count;
+    // The decoder of Dart removes U+FEFF at the start.
+    var marks = 0;
+    while (end - start >= 3 &&
+        _bytes[start] == 0xef &&
+        _bytes[start + 1] == 0xbb &&
+        _bytes[start + 2] == 0xbf) {
+      marks++;
+      start += 3;
+    }
+    final text = utf8.decode(Uint8List.sublistView(_bytes, start, end));
+    return marks == 0 ? text : '\ufeff' * marks + text;
   }
 
   Uint8List byteList() {
@@ -220,21 +250,37 @@ final class BridgeReader {
 
   T? optional<T extends Object>(T Function() read) => boolean() ? read() : null;
 
-  List<T> list<T>(T Function() read) {
+  /// The number of elements of a collection. Every element has at least one byte.
+  int _count() {
     final count = uint32();
+    if (count > remaining) {
+      throw SwiftBridgeException(
+        'truncated data: $count elements in $remaining bytes',
+      );
+    }
+    return count;
+  }
+
+  List<T> list<T>(T Function() read) {
+    final count = _count();
     return [for (var i = 0; i < count; i++) read()];
   }
 
   Set<T> set<T>(T Function() read) => list(read).toSet();
 
   Map<K, V> map<K, V>(K Function() readKey, V Function() readValue) {
-    final count = uint32();
+    final count = _count();
     return {for (var i = 0; i < count; i++) readKey(): readValue()};
   }
 
   /// Takes over one strong reference.
-  T object<T>(T Function(BridgeLibrary, Pointer<Void>) create) =>
-      create(_library, Pointer.fromAddress(int64()));
+  T object<T extends SwiftObject>(
+    T Function(BridgeLibrary, Pointer<Void>) create,
+  ) {
+    final object = create(_library, Pointer.fromAddress(int64()));
+    _objects.add(object);
+    return object;
+  }
 
   Never invalidTag(String type, int tag) =>
       throw SwiftBridgeException('invalid tag $tag for $type');

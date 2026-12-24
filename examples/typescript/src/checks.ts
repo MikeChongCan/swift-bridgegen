@@ -7,12 +7,14 @@ import {
   addLater,
   area,
   askHost,
+  askForAccount,
   askHostInParallel,
   BankErrorException,
   brokenStream,
   Color,
   ColorRawValue,
   Counter,
+  callNames,
   cancelledWaits,
   countWithProgress,
   default_,
@@ -22,6 +24,8 @@ import {
   echoInt,
   echoInt64,
   echoLater,
+  echoNames,
+  echoNothing,
   echoNumbers,
   echoProfile,
   echoShape,
@@ -33,6 +37,7 @@ import {
   greet,
   half,
   isEven,
+  joinNames,
   makeAccount,
   makeBox,
   mapValues,
@@ -54,12 +59,15 @@ import {
   SwiftException,
   shapeStream,
   stoppedTickers,
+  stubbornStream,
   sum,
   sumOfDoubles,
   swiftDebug,
   ticks,
   transpose,
   unique,
+  unreadableTicket,
+  unreadableTickets,
   ValidationErrorException,
   waitForever,
   withdraw,
@@ -106,7 +114,7 @@ async function collect<T>(stream: AsyncIterable<T>): Promise<T[]> {
 
 const origin: Point = { x: 0, y: 0 };
 
-const profile: Profile = {
+export const profile: Profile = {
   name: "Zoë 🧑‍🚀",
   nickname: null,
   home: { x: 1.5, y: -2 },
@@ -573,6 +581,77 @@ export const checks: Check[] = [
       // An answer that comes too late has no effect.
       answer.resolve(1);
       await sleep(5);
+    },
+  },
+  {
+    name: "byte order mark",
+    run() {
+      expect(greet("\ufeff", { times: 1, punctuation: "" }), "Hello, \ufeff");
+      expect(wordCounts("\ufeffa a"), new Map([["\ufeffa", 1], ["a", 1]]));
+      expect(firstWord("\ufeff\ufeffb"), "\ufeff\ufeffb");
+    },
+  },
+  {
+    name: "names of generated code",
+    run() {
+      const names = { other: 1, value: "v", tag: [2] };
+      expect(echoNames(names), names);
+      expect(joinNames("a", "b", { r: "c", result: "d" }), "abcd");
+      expect(callNames(5, (a, b) => a * b), 10);
+    },
+  },
+  {
+    name: "empty structs",
+    run() {
+      expect(echoNothing([{}, {}, {}]), [{}, {}, {}]);
+    },
+  },
+  {
+    name: "numbers that hosts cannot hold",
+    async run() {
+      const { objects } = swiftDebug();
+      await expectError(RangeError, () => unreadableTicket());
+      await expectError(RangeError, () => collect(unreadableTickets()));
+      await eventually(() => swiftDebug().objects <= objects, "the objects next to the numbers are free");
+    },
+  },
+  {
+    name: "late answers",
+    async run() {
+      const { objects } = swiftDebug();
+      expect(await askForAccount(() => new Account({ owner: "a", balance: 4 })), 4);
+      for (let i = 0; i < 10; i++) {
+        const controller = new AbortController();
+        const answer = Promise.withResolvers<Account>();
+        const asked = Promise.withResolvers<void>();
+        const call = askForAccount(
+          () => {
+            asked.resolve();
+            return answer.promise;
+          },
+          { signal: controller.signal },
+        );
+        await asked.promise;
+        controller.abort();
+        await expectError(SwiftCancelledError, () => call);
+        await eventually(() => swiftDebug().pendingRequests === 0, "Swift forgets the request");
+        const account = new Account({ owner: "late", balance: 5 });
+        answer.resolve(account);
+        await sleep(1);
+        account.dispose();
+      }
+      await eventually(() => swiftDebug().objects <= objects + 1, "late objects are free");
+    },
+  },
+  {
+    name: "errors after a cancel",
+    async run() {
+      await eventually(() => swiftDebug().runningCalls === 0, "all calls end");
+      const { objects } = swiftDebug();
+      for await (const _ of stubbornStream()) break;
+      await eventually(() => swiftDebug().runningCalls === 0, "the stream ends");
+      await sleep(10);
+      expect(swiftDebug().objects <= objects, true, "the object in the error is free");
     },
   },
   {

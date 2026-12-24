@@ -54,13 +54,15 @@ public func bridgeReleaseObject(_ pointer: UnsafeMutableRawPointer) {
     Unmanaged<AnyObject>.fromOpaque(pointer).release()
 }
 
-/// For leak tests: 0 = object references that hosts hold, 1 = blocks not freed, 2 = open sessions, 3 = running calls.
+/// For leak tests: 0 = object references that hosts hold, 1 = blocks not freed, 2 = open sessions, 3 = running calls,
+/// 4 = requests that wait for the host.
 public func bridgeDebugCount(_ kind: Int32) -> Int64 {
     switch kind {
     case 0: return liveObjects.value
     case 1: return liveBlocks.value
     case 2: return liveSessions.value
     case 3: return runningCalls.value
+    case 4: return pendingRequests.value
     default: return -1
     }
 }

@@ -31,7 +31,8 @@ export interface NativeLibrary {
   drain(): Uint8Array | null;
   cancel(call: number): void;
   credit(call: number, count: number): void;
-  reply(request: number, bytes: Uint8Array): void;
+  /** Returns false if Swift did not take the bytes. */
+  reply(request: number, bytes: Uint8Array): boolean;
   retain(pointer: number): void;
   release(pointer: number): void;
   debugCount(kind: number): number;

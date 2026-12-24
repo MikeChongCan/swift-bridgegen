@@ -19,7 +19,7 @@
 #define BLOCK_HEADER 8
 
 typedef int8_t (*signal_fn)(int64_t, void *);
-typedef uint8_t *(*callback_fn)(void *, int64_t, const uint8_t *, int64_t);
+typedef uint8_t *(*callback_fn)(int64_t, int64_t, const uint8_t *, int64_t);
 
 typedef struct {
   void *handle;
@@ -29,12 +29,12 @@ typedef struct {
   napi_ref on_callback;
 
   uint64_t (*interface_hash)(void);
-  void *(*open)(signal_fn, int64_t, void *, callback_fn);
+  void *(*open)(signal_fn, int64_t, callback_fn);
   void (*close)(void *);
   uint8_t *(*drain)(void *);
   void (*cancel)(void *, int64_t);
   void (*credit)(void *, int64_t, int64_t);
-  void (*reply)(void *, int64_t, const uint8_t *, int64_t);
+  bool (*reply)(void *, int64_t, const uint8_t *, int64_t);
   uint8_t *(*alloc)(int64_t);
   void (*free_block)(uint8_t *);
   void (*retain)(void *);
@@ -298,16 +298,16 @@ static napi_value bind_async(napi_env env, napi_callback_info info) { return bin
 // Calls from Swift
 
 /// Runs on any thread, while Swift holds a lock.
-static int8_t on_signal(int64_t context, void *message) {
-  (void)context;
-  library_t *library = message;
+static int8_t on_signal(int64_t context, void *zeros) {
+  (void)zeros;
+  library_t *library = (library_t *)(intptr_t)context;
   napi_call_threadsafe_function(library->signal, NULL, napi_tsfn_nonblocking);
   return 1;
 }
 
 /// Runs on the JavaScript thread, inside `call_sync`.
-static uint8_t *on_callback(void *message, int64_t id, const uint8_t *data, int64_t length) {
-  library_t *library = message;
+static uint8_t *on_callback(int64_t context, int64_t id, const uint8_t *data, int64_t length) {
+  library_t *library = (library_t *)(intptr_t)context;
   napi_env env = library->env;
   napi_handle_scope scope;
   if (napi_open_handle_scope(env, &scope) != napi_ok) return NULL;
@@ -360,7 +360,7 @@ static napi_value lib_open(napi_env env, napi_callback_info info) {
   CHECK(napi_unref_threadsafe_function(env, library->signal));
   CHECK(napi_create_reference(env, values[2], 1, &library->on_callback));
   library->env = env;
-  library->session = library->open(on_signal, 0, library, on_callback);
+  library->session = library->open(on_signal, (int64_t)(intptr_t)library, on_callback);
   // Hooks run in reverse order, so this runs before the one of the thread-safe function.
   CHECK(napi_add_env_cleanup_hook(env, on_exit_environment, library));
   return NULL;
@@ -428,8 +428,9 @@ static napi_value lib_reply(napi_env env, napi_callback_info info) {
   const uint8_t *data;
   CHECK(napi_get_value_int64(env, values[1], &request));
   if (!get_bytes(env, values[2], &data, &length)) return fail(env, "swift-bridgegen: expected a Uint8Array");
-  library->reply(library->session, request, data, length);
-  return NULL;
+  napi_value result;
+  CHECK(napi_get_boolean(env, library->reply(library->session, request, data, length), &result));
+  return result;
 }
 
 static napi_value lib_retain(napi_env env, napi_callback_info info) {

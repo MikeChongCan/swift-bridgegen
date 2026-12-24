@@ -15,6 +15,7 @@ import {
   ticks,
   waitForever,
 } from "../src/bridge-demo.g.ts";
+import { defineMisuseTests } from "./misuse.ts";
 import { checks, eventually, expect } from "../src/checks.ts";
 import { libraryPath } from "../src/library-path.ts";
 
@@ -72,6 +73,8 @@ export function defineTests(test: Test, options?: LoadOptions): void {
     await eventually(() => swiftDebug().runningCalls === 0, "all calls end");
     expect(swiftDebug().blocks, 0, "blocks");
   });
+
+  defineMisuseTests(test, options);
 
   test("garbage collection releases Swift objects", async () => {
     const before = swiftDebug().objects;

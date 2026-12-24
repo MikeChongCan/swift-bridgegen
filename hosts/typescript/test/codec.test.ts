@@ -29,7 +29,7 @@ test("the examples in docs/abi.md", () => {
 test("round trips", () => {
   function check<T>(values: T[], put: (w: Writer, value: T) => void, get: (r: Reader) => T): void {
     for (const value of values) {
-      const reader = new Reader(write((w) => put(w, value)));
+      const reader = new Reader(library, write((w) => put(w, value)));
       assert.deepEqual(get(reader), value);
       assert.equal(reader.remaining, 0);
     }
@@ -71,10 +71,14 @@ test("numbers that do not fit", () => {
     (w) => w.uint64(-1n),
   ];
   for (const body of cases) assert.throws(() => write(body), RangeError);
-  assert.throws(() => new Reader(new Uint8Array(8).fill(0xff)).uint(), RangeError);
+  assert.throws(() => new Reader(library, new Uint8Array(8).fill(0xff)).complete((r) => r.uint()), RangeError);
 });
 
 test("truncated bytes", () => {
-  assert.throws(() => new Reader(new Uint8Array([1, 2])).int(), SwiftBridgeError);
-  assert.throws(() => new Reader(new Uint8Array([9, 0, 0, 0, 1])).string(), SwiftBridgeError);
+  assert.throws(() => new Reader(library, new Uint8Array([1, 2])).int(), SwiftBridgeError);
+  assert.throws(() => new Reader(library, new Uint8Array([9, 0, 0, 0, 1])).string(), SwiftBridgeError);
+  // A wrong count is an error at once, before any element.
+  const huge = () => new Reader(library, new Uint8Array([255, 255, 255, 255, 1]));
+  assert.throws(() => huge().array(() => assert.fail("read an element")), SwiftBridgeError);
+  assert.throws(() => huge().map(() => assert.fail("read a key"), () => 0), SwiftBridgeError);
 });

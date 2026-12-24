@@ -17,7 +17,7 @@ interface Addon {
   drain(library: Handle): Uint8Array | null;
   cancel(library: Handle, call: number): void;
   credit(library: Handle, call: number, count: number): void;
-  reply(library: Handle, request: number, bytes: Uint8Array): void;
+  reply(library: Handle, request: number, bytes: Uint8Array): boolean;
   retain(library: Handle, pointer: number): void;
   release(library: Handle, pointer: number): void;
   debugCount(library: Handle, kind: number): number;

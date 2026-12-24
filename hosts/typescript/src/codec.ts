@@ -1,6 +1,6 @@
 import { SwiftBridgeError } from "./errors.ts";
 import type { Library } from "./library.ts";
-import type { SwiftObject } from "./object.ts";
+import { type ObjectType, SwiftObject } from "./object.ts";
 
 // The format is in docs/abi.md.
 
@@ -41,10 +41,12 @@ export function checkBoolean(value: boolean): boolean {
 
 export function toInt(value: bigint | number): number {
   const number = Number(value);
-  if (!Number.isSafeInteger(number)) {
-    throw new RangeError(`${value} from Swift is not a safe integer; use Int64 or UInt64 in Swift`);
-  }
+  if (!Number.isSafeInteger(number)) throw unsafeInteger(value);
   return number;
+}
+
+function unsafeInteger(value: bigint | number): RangeError {
+  return new RangeError(`${value} from Swift is not a safe integer; use Int64 or UInt64 in Swift`);
 }
 
 export class Writer {
@@ -167,8 +169,10 @@ export class Writer {
     }
   }
   /** Gives Swift its own strong reference. */
-  object(value: SwiftObject): void {
-    const pointer = value.swiftPointer;
+  object<T extends SwiftObject>(value: T, type: ObjectType<T>): void {
+    // Swift does not check the class, and two classes can look the same to TypeScript.
+    if (!(value instanceof type)) throw new TypeError(`expected an object of the class ${type.name}`);
+    const pointer = value.pointerFor(this.library);
     this.library.retain(pointer);
     this.retained.push(pointer);
     this.int64(BigInt(pointer));
@@ -179,14 +183,18 @@ export class Writer {
   }
 }
 
-/** Reads values. All of them are copies. */
+/** Reads values. All of them are copies. Read a complete value with `complete`. */
 export class Reader {
   private readonly view: DataView;
   private offset = 0;
 
   private readonly data: Uint8Array;
+  private readonly library: Library;
+  private readonly objects: SwiftObject[] = [];
+  private failure: RangeError | null = null;
 
-  constructor(data: Uint8Array) {
+  constructor(library: Library, data: Uint8Array) {
+    this.library = library;
     this.data = data;
     this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   }
@@ -207,7 +215,38 @@ export class Reader {
   /** A reader for the next `count` bytes. */
   part(count: number): Reader {
     const at = this.take(count);
-    return new Reader(this.data.subarray(at, at + count));
+    return new Reader(this.library, this.data.subarray(at, at + count));
+  }
+
+  /**
+   * Reads a value to its end, also if a number does not fit. Only then it throws, and releases the objects in the value.
+   * An error in the middle would lose the objects after it.
+   */
+  complete<T>(read: (reader: Reader) => T): T {
+    const value = read(this);
+    if (this.failure === null) return value;
+    this.discard();
+    throw this.failure;
+  }
+
+  /** Releases the objects of a value that nobody gets. */
+  discard(): void {
+    for (const object of this.objects) object.dispose();
+  }
+
+  private safe(value: bigint): number {
+    const number = Number(value);
+    if (!Number.isSafeInteger(number)) this.failure ??= unsafeInteger(value);
+    return number;
+  }
+
+  /** The number of elements of a collection. Every element has at least one byte. */
+  private count(): number {
+    const count = this.uint32();
+    if (count > this.remaining) {
+      throw new SwiftBridgeError(`truncated data: ${count} elements in ${this.remaining} bytes`);
+    }
+    return count;
   }
 
   bool(): boolean {
@@ -226,7 +265,7 @@ export class Reader {
     return this.view.getBigInt64(this.take(8), true);
   }
   int(): number {
-    return toInt(this.int64());
+    return this.safe(this.int64());
   }
   uint8(): number {
     return this.view.getUint8(this.take(1));
@@ -241,7 +280,7 @@ export class Reader {
     return this.view.getBigUint64(this.take(8), true);
   }
   uint(): number {
-    return toInt(this.uint64());
+    return this.safe(this.uint64());
   }
   float(): number {
     return this.view.getFloat32(this.take(4), true);
@@ -263,7 +302,7 @@ export class Reader {
     return this.bool() ? read() : null;
   }
   array<T>(read: () => T): T[] {
-    const count = this.uint32();
+    const count = this.count();
     const values: T[] = [];
     for (let i = 0; i < count; i++) values.push(read());
     return values;
@@ -272,7 +311,7 @@ export class Reader {
     return new Set(this.array(read));
   }
   map<K, V>(readKey: () => K, readValue: () => V): Map<K, V> {
-    const count = this.uint32();
+    const count = this.count();
     const values = new Map<K, V>();
     for (let i = 0; i < count; i++) {
       const key = readKey();
@@ -281,6 +320,11 @@ export class Reader {
     return values;
   }
   /** Takes over one strong reference. */
+  object<T extends SwiftObject>(type: ObjectType<T>): T {
+    const object = SwiftObject.adopt(type, this.library, this.pointer());
+    this.objects.push(object);
+    return object;
+  }
   pointer(): number {
     return Number(this.uint64());
   }

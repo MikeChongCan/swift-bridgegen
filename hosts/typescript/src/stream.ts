@@ -67,9 +67,9 @@ export class SwiftStream<T> implements AsyncIterableIterator<T>, AsyncDisposable
     await this.return();
   }
 
-  /** For the library: one element came. */
-  push(value: T): void {
-    if (this.state !== "active") return;
+  /** For the library: one element came. Returns false if nobody wants it. */
+  push(value: T): boolean {
+    if (this.state !== "active") return false;
     const waiter = this.waiting.shift();
     if (waiter) {
       this.countTaken();
@@ -77,17 +77,19 @@ export class SwiftStream<T> implements AsyncIterableIterator<T>, AsyncDisposable
     } else {
       this.ready.push(value);
     }
+    return true;
   }
 
-  /** For the library: no more elements come. */
-  end(failure: { error: unknown } | null): void {
-    if (this.state === "ended") return;
+  /** For the library: no more elements come. Returns false if the stream already ended, so that nobody gets the error. */
+  end(failure: { error: unknown } | null): boolean {
+    if (this.state === "ended") return false;
     this.state = "ended";
     const waiters = this.waiting.splice(0);
     const first = failure ? waiters.shift() : undefined;
     if (first && failure) first.reject(failure.error);
     else this.failure = failure;
     for (const waiter of waiters) waiter.resolve({ value: undefined, done: true });
+    return true;
   }
 
   private countTaken(): void {

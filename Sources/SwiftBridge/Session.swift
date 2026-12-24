@@ -1,16 +1,24 @@
 /// Tells the host that events wait in the queue. Swift can call it from any thread, while it holds a lock:
 /// it must return at once and must not call into the library.
-/// `context` and `message` are the values that the host gave to `open`. The result is ignored.
-public typealias BridgeSignal = @convention(c) (_ context: Int64, _ message: UnsafeMutableRawPointer?) -> Int8
+/// `context` is the value that the host gave to `open`. `zeros` points to 64 zero bytes that exist until the process
+/// ends. Dart needs them as an empty message; other hosts ignore them. The result is ignored.
+public typealias BridgeSignal = @convention(c) (_ context: Int64, _ zeros: UnsafeMutableRawPointer) -> Int8
 
-/// Runs a host callback on the thread of the current synchronous call. Arguments: the `message` of `open`, callback
+private nonisolated(unsafe) let zeros: UnsafeMutableRawPointer = {
+    let bytes = UnsafeMutableRawPointer.allocate(byteCount: 64, alignment: 16)
+    bytes.initializeMemory(as: UInt8.self, repeating: 0, count: 64)
+    return bytes
+}()
+
+/// Runs a host callback on the thread of the current synchronous call. Arguments: the `context` of `open`, callback
 /// id, argument bytes, length. Returns a block (from the `alloc` function of the library) that Swift frees.
 public typealias BridgeSyncCallback = @convention(c) (
-    UnsafeMutableRawPointer?, Int64, UnsafePointer<UInt8>?, Int64
+    Int64, Int64, UnsafePointer<UInt8>?, Int64
 ) -> UnsafeMutablePointer<UInt8>?
 
 let liveSessions = Counter()
 let runningCalls = Counter()
+let pendingRequests = Counter()
 
 enum EventKind: UInt8 {
     case result = 0
@@ -40,7 +48,6 @@ public final class BridgeSession: @unchecked Sendable {
     private let lock = Lock()
     private let signal: BridgeSignal?
     private let context: Int64
-    private let message: UnsafeMutableRawPointer?
     private let syncCallback: BridgeSyncCallback?
 
     private var closed = false
@@ -56,11 +63,10 @@ public final class BridgeSession: @unchecked Sendable {
     }
 
     private init(
-        signal: BridgeSignal?, context: Int64, message: UnsafeMutableRawPointer?, syncCallback: BridgeSyncCallback?
+        signal: BridgeSignal?, context: Int64, syncCallback: BridgeSyncCallback?
     ) {
         self.signal = signal
         self.context = context
-        self.message = message
         self.syncCallback = syncCallback
         liveSessions.add(1)
     }
@@ -71,11 +77,10 @@ public final class BridgeSession: @unchecked Sendable {
 
     /// `signal` can be null: then the host polls `drain`.
     public static func open(
-        _ signal: BridgeSignal?, _ context: Int64, _ message: UnsafeMutableRawPointer?,
-        _ syncCallback: BridgeSyncCallback?
+        _ signal: BridgeSignal?, _ context: Int64, _ syncCallback: BridgeSyncCallback?
     ) -> UnsafeMutableRawPointer {
         Unmanaged.passRetained(
-            BridgeSession(signal: signal, context: context, message: message, syncCallback: syncCallback)
+            BridgeSession(signal: signal, context: context, syncCallback: syncCallback)
         ).toOpaque()
     }
 
@@ -105,17 +110,19 @@ public final class BridgeSession: @unchecked Sendable {
     }
 
     /// The answer to a callback request: a status byte (0 = value, 1 = error text), then the payload.
+    /// Returns false if Swift does not wait any more. Then the host still owns the object references in the bytes.
     public static func reply(
         _ pointer: UnsafeMutableRawPointer, _ id: Int64, _ bytes: UnsafePointer<UInt8>?, _ length: Int64
-    ) {
-        let session = borrow(pointer)
-        let request = session.lock.withLock { session.requests.removeValue(forKey: id) }
-        request?.complete(BridgeReader(bytes, length))
+    ) -> Bool {
+        guard let request = borrow(pointer).takeRequest(id) else { return false }
+        request.complete(BridgeReader(bytes, length))
+        return true
     }
 
     fileprivate func callHost(_ id: Int64, _ bytes: [UInt8]) -> UnsafeMutablePointer<UInt8>? {
-        guard let syncCallback else { return nil }
-        return bytes.withUnsafeBufferPointer { syncCallback(message, id, $0.baseAddress, Int64($0.count)) }
+        // An earlier callback of the same call can close the session. Then the host has no functions any more.
+        guard let syncCallback, !lock.withLock({ closed }) else { return nil }
+        return bytes.withUnsafeBufferPointer { syncCallback(context, id, $0.baseAddress, Int64($0.count)) }
     }
 
     // MARK: Events
@@ -125,13 +132,13 @@ public final class BridgeSession: @unchecked Sendable {
             guard !closed else { return false }
             queue.fixed(kind.rawValue)
             queue.fixed(id)
-            queue.count(payload.bytes.count)
+            queue.fixed(UInt64(payload.bytes.count))
             queue.bytes.append(contentsOf: payload.bytes)
             queue.retained.append(contentsOf: payload.retained)
             if !signalled, let signal {
                 signalled = true
                 // Inside the lock, so that no signal can come after `close`.
-                _ = signal(context, message)
+                _ = signal(context, zeros)
             }
             return true
         }
@@ -158,6 +165,7 @@ public final class BridgeSession: @unchecked Sendable {
         }
         events.discard()
         for call in openCalls.values { call.task.cancel() }
+        pendingRequests.add(-Int64(openRequests.count))
         for request in openRequests.values { request.fail(BridgeClosedError()) }
     }
 
@@ -193,7 +201,17 @@ public final class BridgeSession: @unchecked Sendable {
             guard !closed else { return nil }
             lastRequest += 1
             requests[lastRequest] = request
+            pendingRequests.add(1)
             return lastRequest
+        }
+    }
+
+    @discardableResult
+    fileprivate func takeRequest(_ id: Int64) -> (any PendingRequest)? {
+        lock.withLock {
+            let request = requests.removeValue(forKey: id)
+            if request != nil { pendingRequests.add(-1) }
+            return request
         }
     }
 }
@@ -327,6 +345,8 @@ public final class BridgeCallback: Sendable {
     ) async throws -> Value {
         let request = Request(read)
         guard let requestID = session.register(request) else { throw BridgeClosedError() }
+        // After a cancellation nobody waits, and the host may never answer.
+        defer { session.takeRequest(requestID) }
         var writer = BridgeWriter()
         writer.fixed(requestID)
         write(&writer)
@@ -341,6 +361,7 @@ public final class BridgeCallback: Sendable {
         var writer = BridgeWriter()
         write(&writer)
         guard let block = session.callHost(id, writer.bytes) else {
+            writer.discard()
             throw BridgeHostError(description: "the host cannot run synchronous callbacks")
         }
         defer { bridgeFreeBlock(block) }

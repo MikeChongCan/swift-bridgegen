@@ -137,10 +137,15 @@ public struct Function: Sendable {
     /// True if arguments and result are plain numbers, so that the thunk needs no buffer.
     public var isDirect: Bool {
         guard style == .sync, !canThrow, kind != .initializer else { return false }
+        guard parameters.count + (kind == .method ? 1 : 0) <= maximumSlots else { return false }
         return Function.isDirect(result) && parameters.allSatisfy {
             if case .value(let type) = $0.type { type != .void && Function.isDirect(type) } else { false }
         }
     }
+
+    /// All C symbols of the function. The slots variant is for hosts that cannot call every C signature.
+    public var symbols: [String] { isDirect ? [symbol, slotsSymbol] : [symbol] }
+    public var slotsSymbol: String { "\(symbol)__slots" }
 
     static func isDirect(_ type: TypeRef) -> Bool {
         switch type {
@@ -187,6 +192,11 @@ public struct EnumCase: Sendable {
     public var payload: [Field]
     public var rawValue: RawValue?
     public var documentation: [String]
+
+    /// The name of a payload value in hosts: its label, or `value`, or `value0`, `value1` …
+    public func payloadName(_ index: Int) -> String {
+        payload[index].label ?? (payload.count == 1 ? "value" : "value\(index)")
+    }
 }
 
 public struct Enumeration: Sendable {
@@ -260,16 +270,21 @@ public struct Module: Sendable {
             lines.append("struct \(type.name) \(type.fields.map { "\($0.label ?? "_"):\($0.type.swift)" })")
         }
         for type in enumerations {
-            let cases = type.cases.map { "\($0.name)\($0.payload.map { "\($0.label ?? "_"):\($0.type.swift)" })" }
+            let cases = type.cases.map { element in
+                "\(element.name)\(element.payload.map { "\($0.label ?? "_"):\($0.type.swift)" })=\(element.rawValue.map { "\($0)" } ?? "")"
+            }
             lines.append("enum \(type.name) \(cases)")
         }
         lines.append("errors \(errors.map(\.name))")
         for function in allFunctions {
             let parameters = function.parameters.map { parameter -> String in
+                // Bindings have the names, the order and the default values in their own code.
+                let name = "\(parameter.label ?? "_") \(parameter.name)"
+                let value = parameter.defaultValue.map { "=\($0)" } ?? ""
                 switch parameter.type {
-                case .value(let type): return type.swift
+                case .value(let type): return "\(name):\(type.swift)\(value)"
                 case .callback(let callback):
-                    return "\(callback.style)\(callback.parameters.map(\.swift))\(callback.result.swift)"
+                    return "\(name):\(callback.style)\(callback.parameters.map(\.swift))\(callback.result.swift)"
                 }
             }
             lines.append(
@@ -280,5 +295,8 @@ public struct Module: Sendable {
     }
 }
 
+/// The largest number of arguments in a slots variant. The addon for Node.js has the same limit.
+let maximumSlots = 32
+
 /// Change it when the thunks, the codec or the event format change. See docs/abi.md.
-public let abiVersion = 1
+public let abiVersion = 2

@@ -24,6 +24,8 @@ export interface SwiftDebug {
   readonly sessions: number;
   /** Asynchronous calls and streams that did not finish. */
   readonly runningCalls: number;
+  /** `async` callbacks that Swift waits for. */
+  readonly pendingRequests: number;
 }
 
 export interface LoadOptions {
@@ -49,10 +51,11 @@ interface Call {
   onItem?(reader: Reader): void;
 }
 
+/** `read` decodes the arguments and `run` calls the function of the user, so that arguments can be read without a call. */
 type Callback =
-  | { style: "event"; run(reader: Reader): void }
-  | { style: "request"; run(reader: Reader): Promise<Encode> }
-  | { style: "synchronous"; run(reader: Reader): Encode };
+  | { style: "event"; read: Decode<unknown>; run(values: unknown): void }
+  | { style: "request"; read: Decode<unknown>; run(values: unknown): Promise<Encode> }
+  | { style: "synchronous"; read: Decode<unknown>; run(values: unknown): Encode };
 
 /**
  * The connection between this JavaScript context and one Swift library.
@@ -64,6 +67,7 @@ export class Library {
   private readonly description: LibraryDescription;
   private readonly native: NativeLibrary;
   private isOpen = true;
+  private isDraining = false;
   private lastId = 0;
   private readonly calls = new Map<number, Call>();
   private readonly callbacks = new Map<number, Callback>();
@@ -91,12 +95,18 @@ export class Library {
     this.isOpen = false;
     process.off("exit", this.close);
     this.native.close();
+    // A callback can close the library. The other events of the batch can own objects, so `drain` reads them first.
+    if (!this.isDraining) this.cancelAll();
+  };
+
+  /** After the end of the session. */
+  private cancelAll(): void {
     const calls = [...this.calls.values()];
     this.calls.clear();
     this.callbacks.clear();
     this.updateKeepAlive();
-    for (const call of calls) call.onResult(new Reader(new Uint8Array([Status.cancelled])));
-  };
+    for (const call of calls) call.onResult(new Reader(this, new Uint8Array([Status.cancelled])));
+  }
 
   get debug(): SwiftDebug {
     return {
@@ -104,6 +114,7 @@ export class Library {
       blocks: this.native.debugCount(1),
       sessions: this.native.debugCount(2),
       runningCalls: this.native.debugCount(3),
+      pendingRequests: this.native.debugCount(4),
     };
   }
 
@@ -129,27 +140,42 @@ export class Library {
 
   // Calls
 
-  /** Swift copies the arguments before `invoke` returns. */
-  private withArguments<T>(encode: Encode, invoke: (bytes: Uint8Array) => T): T {
-    if (!this.isOpen) throw new SwiftBridgeError("the Swift library is closed");
+  /**
+   * Encodes the arguments, then calls `invoke` with them and with the address of the object. Swift copies the bytes before
+   * `invoke` returns. Encoding can run code of the user, so what it can change is checked after it.
+   */
+  private withArguments<T>(
+    object: SwiftObject | null,
+    encode: Encode,
+    invoke: (pointer: number, bytes: Uint8Array) => T,
+  ): T {
+    this.checkOpen();
     const writer = new Writer(this);
+    let pointer: number;
     try {
       encode(writer);
+      this.checkOpen();
+      pointer = object?.pointerFor(this) ?? 0;
     } catch (error) {
       writer.discard();
       throw error;
     }
+    const result = invoke(pointer, writer.bytes);
     this.updateKeepAlive();
-    return invoke(writer.bytes);
+    return result;
+  }
+
+  private checkOpen(): void {
+    if (!this.isOpen) throw new SwiftBridgeError("the Swift library is closed");
   }
 
   private readResult<T>(reader: Reader, decode: Decode<T>): T {
     const status = reader.uint8();
     switch (status) {
       case Status.value:
-        return decode(reader);
+        return reader.complete(decode);
       case Status.exportedError:
-        throw this.description.readError(reader.uint32(), reader);
+        throw reader.complete((r) => this.description.readError(r.uint32(), r));
       case Status.otherError:
         throw new SwiftException(reader.string(), reader.string());
       case Status.cancelled:
@@ -162,15 +188,15 @@ export class Library {
   }
 
   /** For functions that have only numbers. */
-  callDirect(name: string, ...parameters: DirectValue[]): DirectValue | undefined {
+  callDirect(name: string, object: SwiftObject | null, ...parameters: DirectValue[]): DirectValue | undefined {
+    // JavaScript evaluated the parameters before this, so they cannot dispose the object any more.
+    if (object) parameters.unshift(object.pointerFor(this));
     return this.native.callDirect(name, parameters);
   }
 
   call<T>(name: string, object: SwiftObject | null, encode: Encode, decode: Decode<T>): T {
-    const result = this.withArguments(encode, (bytes) =>
-      this.native.callSync(name, object?.swiftPointer ?? 0, bytes),
-    );
-    return this.readResult(new Reader(result), decode);
+    const result = this.withArguments(object, encode, (pointer, bytes) => this.native.callSync(name, pointer, bytes));
+    return this.readResult(new Reader(this, result), decode);
   }
 
   /** It is `async`, so that errors in the arguments also reject the promise. */
@@ -186,7 +212,7 @@ export class Library {
     const id = ++this.lastId;
     const { promise, resolve, reject } = Promise.withResolvers<T>();
     const cancel = () => this.cancel(id);
-    this.calls.set(id, {
+    this.start(name, id, object, encode, {
       onResult: (reader) => {
         abort?.removeEventListener("abort", cancel);
         try {
@@ -196,15 +222,18 @@ export class Library {
         }
       },
     });
-    try {
-      this.withArguments(encode, (bytes) => this.native.callAsync(name, id, object?.swiftPointer ?? 0, bytes));
-    } catch (error) {
-      this.calls.delete(id);
-      this.updateKeepAlive();
-      throw error;
-    }
     abort?.addEventListener("abort", cancel, { once: true });
+    // An argument can cancel the call while it is read. The listener does not hear that.
+    if (abort?.aborted) cancel();
     return promise;
+  }
+
+  /** Events come only in the event loop, so the call is registered in time. */
+  private start(name: string, id: number, object: SwiftObject | null, encode: Encode, call: Call): void {
+    this.withArguments(object, encode, (pointer, bytes) => {
+      this.native.callAsync(name, id, pointer, bytes);
+      this.calls.set(id, call);
+    });
   }
 
   private cancel(id: number): void {
@@ -220,11 +249,12 @@ export class Library {
     const id = ++this.lastId;
     const stream = new SwiftStream<T>({
       start: () => {
-        this.calls.set(id, {
+        this.start(name, id, object, encode, {
           onItem: (reader) => {
             // Decode also after a cancel: the element can own object references.
             try {
-              stream.push(decode(reader));
+              const value = reader.complete(decode);
+              if (!stream.push(value)) reader.discard();
             } catch (error) {
               this.cancel(id);
               stream.end({ error });
@@ -235,17 +265,10 @@ export class Library {
               this.readResult(reader, () => {});
               stream.end(null);
             } catch (error) {
-              stream.end({ error });
+              if (!stream.end({ error })) reader.discard();
             }
           },
         });
-        try {
-          this.withArguments(encode, (bytes) => this.native.callAsync(name, id, object?.swiftPointer ?? 0, bytes));
-        } catch (error) {
-          this.calls.delete(id);
-          this.updateKeepAlive();
-          throw error;
-        }
       },
       addCredit: (count) => {
         if (this.isOpen) this.native.credit(id, count);
@@ -261,13 +284,19 @@ export class Library {
     if (!this.isOpen) return;
     const bytes = this.native.drain();
     if (!bytes) return;
-    const events = new Reader(bytes);
-    while (events.remaining > 0) {
-      const kind = events.uint8();
-      const id = events.int();
-      this.handle(kind, id, events.part(events.uint32()));
+    const events = new Reader(this, bytes);
+    this.isDraining = true;
+    try {
+      while (events.remaining > 0) {
+        const kind = events.uint8();
+        const id = events.int();
+        this.handle(kind, id, events.part(events.int()));
+      }
+    } finally {
+      this.isDraining = false;
     }
-    this.updateKeepAlive();
+    if (this.isOpen) this.updateKeepAlive();
+    else this.cancelAll();
   }
 
   private handle(kind: number, id: number, payload: Reader): void {
@@ -285,7 +314,9 @@ export class Library {
         const callback = this.callbacks.get(id);
         if (callback?.style !== "event") return;
         try {
-          callback.run(payload);
+          const values = payload.complete(callback.read);
+          if (this.isOpen) callback.run(values);
+          else payload.discard();
         } catch (error) {
           // Like an error in any other event handler. It must not stop the other events.
           queueMicrotask(() => {
@@ -296,7 +327,15 @@ export class Library {
       }
       case Event.callbackRequest: {
         const callback = this.callbacks.get(id);
-        if (callback?.style === "request") void this.answer(payload.int(), callback.run(payload));
+        if (callback?.style !== "request") return;
+        const request = payload.int();
+        try {
+          const values = payload.complete(callback.read);
+          if (this.isOpen) void this.answer(request, callback.run(values));
+          else payload.discard();
+        } catch (error) {
+          void this.answer(request, Promise.reject(error));
+        }
         return;
       }
       case Event.callbackRelease:
@@ -314,8 +353,8 @@ export class Library {
     } catch (error) {
       reply = this.makeErrorReply(error);
     }
-    if (this.isOpen) this.native.reply(request, reply.bytes);
-    else reply.discard();
+    // Swift does not take the reply if the call was cancelled in the meantime.
+    if (!this.isOpen || !this.native.reply(request, reply.bytes)) reply.discard();
   }
 
   private makeReply(encode: Encode): Writer {
@@ -340,18 +379,18 @@ export class Library {
   // Callbacks
 
   /** For `(…) -> Void`. */
-  addEventCallback(run: (reader: Reader) => void): number {
-    return this.addCallback({ style: "event", run });
+  addEventCallback<T>(read: Decode<T>, run: (values: T) => void): number {
+    return this.addCallback({ style: "event", read, run: run as (values: unknown) => void });
   }
 
   /** For `(…) async throws -> R`. */
-  addRequestCallback(run: (reader: Reader) => Promise<Encode>): number {
-    return this.addCallback({ style: "request", run });
+  addRequestCallback<T>(read: Decode<T>, run: (values: T) => Promise<Encode>): number {
+    return this.addCallback({ style: "request", read, run: run as (values: unknown) => Promise<Encode> });
   }
 
   /** For `(…) throws -> R`. */
-  addSyncCallback(run: (reader: Reader) => Encode): number {
-    return this.addCallback({ style: "synchronous", run });
+  addSyncCallback<T>(read: Decode<T>, run: (values: T) => Encode): number {
+    return this.addCallback({ style: "synchronous", read, run: run as (values: unknown) => Encode });
   }
 
   private addCallback(callback: Callback): number {
@@ -368,7 +407,7 @@ export class Library {
     try {
       const callback = this.callbacks.get(id);
       if (callback?.style !== "synchronous") throw new SwiftBridgeError("unknown callback");
-      return this.makeReply(callback.run(new Reader(bytes))).bytes;
+      return this.makeReply(callback.run(new Reader(this, bytes).complete(callback.read))).bytes;
     } catch (error) {
       return this.makeErrorReply(error).bytes;
     }

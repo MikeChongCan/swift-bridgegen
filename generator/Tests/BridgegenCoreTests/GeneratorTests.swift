@@ -77,3 +77,48 @@ func diagnostics(path: String) throws {
     let b = SourceFile(path: "b.swift", text: "@BridgeExport struct P { var x: Int }")
     #expect(emitSwift(parse(module: "A", files: [a, b]).module) == emitSwift(parse(module: "A", files: [b, a]).module))
 }
+
+/// Bindings contain names, orders and default values. If one of them changes, old bindings must not load.
+@Test func interfaceHashChangesWithTheBindings() {
+    let texts = [
+        "@BridgeExport func f(a: Int, b: Int) {}", "@BridgeExport func f(b: Int, a: Int) {}",
+        "@BridgeExport func f(_ a: Int, b: Int) {}", "@BridgeExport func f(a: Int, b: Int = 1) {}",
+        "@BridgeExport func f(a: Int, b: Int = 2) {}", "@BridgeExport enum E: Int { case a = 1 }",
+        "@BridgeExport enum E: Int { case a = 2 }",
+    ]
+    let hashes = texts.map { parse(module: "A", files: [SourceFile(path: "a.swift", text: $0)]).module.interfaceHash }
+    #expect(Set(hashes).count == texts.count)
+}
+
+/// Dart loads the library at the first use, and only then compares the versions.
+@Test func directCallsInDartCheckTheLibrary() throws {
+    let text = try emitDart(api(), asset: "a")
+    let add = try #require(text.range(of: "int add(int a, int b) {\n  _$library.check();"))
+    #expect(!add.isEmpty)
+}
+
+@Test func defaultValuesThatAreNotCases() {
+    func value(_ text: String) -> DefaultValue? {
+        let text = "@BridgeExport enum Mode { case fast, none; static let normal = Mode.fast }\n@BridgeExport func f(\(text)) {}"
+        let result = parse(module: "A", files: [SourceFile(path: "a.swift", text: text)])
+        return result.module.functions[0].parameters[0].defaultValue
+    }
+    #expect(value("a: Mode = .fast") == .enumCase("fast"))
+    #expect(value("a: Mode = .normal") == nil)
+    #expect(value("a: Mode? = .normal") == nil)
+    #expect(value("a: Mode? = .none") == .null)
+    #expect(value("a: Mode = .none") == .enumCase("none"))
+}
+
+@Test func longParameterListsAreNotDirect() {
+    func isDirect(_ count: Int, _ head: String, _ tail: String) -> Bool {
+        let parameters = (0..<count).map { "_ a\($0): Int" }.joined(separator: ", ")
+        let text = "\(head)@BridgeExport func f(\(parameters)) {}\(tail)"
+        return parse(module: "A", files: [SourceFile(path: "a.swift", text: text)]).module.allFunctions[0].isDirect
+    }
+    #expect(isDirect(32, "", ""))
+    #expect(!isDirect(33, "", ""))
+    // The object also needs a slot.
+    #expect(isDirect(31, "@BridgeExport class C { ", " }"))
+    #expect(!isDirect(32, "@BridgeExport class C { ", " }"))
+}

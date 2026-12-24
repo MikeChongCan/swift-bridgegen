@@ -58,6 +58,8 @@ private func expectRoundTrip<T: BridgeCodable & Equatable>(_ values: T..., sourc
 }
 
 @Test func damagedBytesGiveErrors() {
+    // A wrong count is an error at once, before any element.
+    #expect(throws: BridgeCodecError.self) { try decode([255, 255, 255, 255, 1], as: [Bool].self) }
     #expect(throws: BridgeCodecError.self) { try decode([1, 2], as: Int.self) }
     #expect(throws: BridgeCodecError.self) { try decode([2], as: Bool.self) }
     #expect(throws: BridgeCodecError.self) { try decode([1, 0, 0, 0, 0xff], as: String.self) }
@@ -94,7 +96,7 @@ private final class Probe: BridgeObject, Sendable {
 /// Events that the host never reads must not leak the objects inside.
 @Test func closeReleasesObjectsInTheQueue() async {
     await confirmation { released in
-        let session = BridgeSession.open(nil, 0, nil, nil)
+        let session = BridgeSession.open(nil, 0, nil)
         var writer = BridgeWriter()
         Probe { released() }.bridgeWrite(&writer)
         BridgeSession.borrow(session).send(.streamItem, 1, writer)
