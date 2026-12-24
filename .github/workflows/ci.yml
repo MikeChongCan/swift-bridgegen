@@ -25,8 +25,40 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift test
-      - run: swift test --package-path generator
+      - run: swift test --package-path generator --skip odd
       - run: examples/generate.sh --check
+      # Compiles the output for odd names in every position: here as Swift, in the next job as TypeScript and Dart.
+      - run: generator/Tests/compile-odd-inputs.sh generate swift
+      - uses: actions/upload-artifact@v7
+        with:
+          name: odd-inputs
+          path: generator/.build/odd-inputs
+          include-hidden-files: true
+          retention-days: 1
+
+  odd-inputs:
+    name: Bindings for odd names
+    needs: swift-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: odd-inputs
+          path: generator/.build/odd-inputs
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+        working-directory: hosts/typescript
+      - run: generator/Tests/compile-odd-inputs.sh typescript dart
 
   typescript:
     name: Bun and Node.js (${{ matrix.name }})
