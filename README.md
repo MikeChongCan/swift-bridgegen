@@ -46,7 +46,8 @@ and shutdown tests. Nothing here was tested on an Intel Mac, an iPhone, or arm64
 | Host | Platform | Built | Ran |
 | --- | --- | --- | --- |
 | Flutter | macOS arm64 | release app | app 34/34, tests 38/38 |
-| Flutter | iOS simulator arm64 | debug app | app 34/34 in the simulator. Not run on a device |
+| Flutter | iOS simulator arm64 | debug app | app 34/34 |
+| Flutter | iOS device arm64 | release app, not signed | not run |
 | Flutter | Android arm64 | release APK | not run on a device yet |
 | Flutter | Android x86_64 | release APK | not run |
 | Flutter | Linux x86_64 | release app | app 34/34 (virtual display), tests 38/38 |
@@ -128,7 +129,7 @@ The example library has 47 exported functions, 5 structs, 5 enums and 3 classes,
 | Android x86_64 | 6.9 MB + `libc++_shared.so` 1.4 MB | APK 16.8 MB without, 25.1 MB with |
 | Linux x86_64 | 7.2 MB | |
 | Windows x86_64 | 9.6 MB | |
-| macOS arm64 | 0.45 MB | the Swift runtime is a part of macOS and iOS |
+| macOS arm64 | 0.45 MB (iOS: 0.27 MB) | the Swift runtime is a part of macOS and iOS |
 
 Most of it is the Swift runtime, which you pay once. On Windows we also measured the runtime as separate DLLs: 0.8 MB + 6.9 MB.
 We link it statically, [because](docs/hosts.md#windows) one file is easier to ship. `import Foundation` adds much more.
