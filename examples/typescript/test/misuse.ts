@@ -112,10 +112,28 @@ export function defineMisuseTests(test: Test, options?: LoadOptions): void {
     expect(await call, 2);
   });
 
+  test("callbacks that are methods", async () => {
+    class Answers {
+      to = 3;
+      amount = 41;
+      answer(): number {
+        return this.amount;
+      }
+      onProgress(value: number): void {
+        this.amount += value;
+      }
+    }
+    const answers = new Answers();
+    expect(await askHost("?", answers), 82);
+    await countWithProgress(answers);
+    expect(answers.amount, 47);
+  });
+
   test("a callback closes the library", async () => {
     await eventually(() => swiftDebug().runningCalls === 0, "all calls end");
     const { objects } = swiftDebug();
     let events = 0;
+    const others = [errorOf(() => waitForever()), errorOf(() => addLater(1, 2, { milliseconds: 0 }))];
     const call = errorOf(() =>
       progressThenAccount({
         onProgress: (_, account) => {
@@ -127,7 +145,10 @@ export function defineMisuseTests(test: Test, options?: LoadOptions): void {
     );
     // Now all events are in one batch.
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    await call;
+    // Calls end as cancelled, also if their result is in the batch.
+    for (const error of [await call, ...(await Promise.all(others))]) {
+      if (!(error instanceof SwiftCancelledError)) throw new Error(`expected a cancelled call, got ${String(error)}`);
+    }
     loadBridgeDemo(libraryPath, options);
     expect(events, 1);
     expect(swiftDebug().objects <= objects, true, `${swiftDebug().objects - objects} objects leaked`);

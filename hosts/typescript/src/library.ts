@@ -46,8 +46,11 @@ const defaultTransport: Transport = "bun" in process.versions ? bunTransport : n
 const Status = { value: 0, exportedError: 1, otherError: 2, cancelled: 3, bridgeError: 4 } as const;
 const Event = { result: 0, streamItem: 1, callbackEvent: 2, callbackRequest: 3, callbackRelease: 4 } as const;
 
+/** The `read` functions decode an event. They are separate, so that events can be read without a call. */
 interface Call {
+  readResult: Decode<unknown>;
   onResult(reader: Reader): void;
+  readItem?: Decode<unknown>;
   onItem?(reader: Reader): void;
 }
 
@@ -67,10 +70,9 @@ export class Library {
   private readonly description: LibraryDescription;
   private readonly native: NativeLibrary;
   private isOpen = true;
-  private isDraining = false;
   private lastId = 0;
-  private readonly calls = new Map<number, Call>();
-  private readonly callbacks = new Map<number, Callback>();
+  private calls = new Map<number, Call>();
+  private callbacks = new Map<number, Callback>();
   private keepAlive: ReturnType<typeof setInterval> | null = null;
 
   constructor(path: string, description: LibraryDescription, options: LoadOptions = {}) {
@@ -95,18 +97,13 @@ export class Library {
     this.isOpen = false;
     process.off("exit", this.close);
     this.native.close();
-    // A callback can close the library. The other events of the batch can own objects, so `drain` reads them first.
-    if (!this.isDraining) this.cancelAll();
-  };
-
-  /** After the end of the session. */
-  private cancelAll(): void {
-    const calls = [...this.calls.values()];
-    this.calls.clear();
-    this.callbacks.clear();
+    // New maps: if a callback closes the library, `drain` still needs the old ones for the other events of the batch.
+    const { calls } = this;
+    this.calls = new Map();
+    this.callbacks = new Map();
     this.updateKeepAlive();
-    for (const call of calls) call.onResult(new Reader(this, new Uint8Array([Status.cancelled])));
-  }
+    for (const call of calls.values()) call.onResult(new Reader(this, new Uint8Array([Status.cancelled])));
+  };
 
   get debug(): SwiftDebug {
     return {
@@ -213,6 +210,7 @@ export class Library {
     const { promise, resolve, reject } = Promise.withResolvers<T>();
     const cancel = () => this.cancel(id);
     this.start(name, id, object, encode, {
+      readResult: decode,
       onResult: (reader) => {
         abort?.removeEventListener("abort", cancel);
         try {
@@ -250,6 +248,7 @@ export class Library {
     const stream = new SwiftStream<T>({
       start: () => {
         this.start(name, id, object, encode, {
+          readItem: decode,
           onItem: (reader) => {
             // Decode also after a cancel: the element can own object references.
             try {
@@ -260,6 +259,7 @@ export class Library {
               stream.end({ error });
             }
           },
+          readResult: () => {},
           onResult: (reader) => {
             try {
               this.readResult(reader, () => {});
@@ -285,18 +285,28 @@ export class Library {
     const bytes = this.native.drain();
     if (!bytes) return;
     const events = new Reader(this, bytes);
-    this.isDraining = true;
-    try {
-      while (events.remaining > 0) {
-        const kind = events.uint8();
-        const id = events.int();
-        this.handle(kind, id, events.part(events.int()));
-      }
-    } finally {
-      this.isDraining = false;
+    const { calls, callbacks } = this;
+    while (events.remaining > 0) {
+      const kind = events.uint8();
+      const id = events.int();
+      const payload = events.part(events.int());
+      if (this.isOpen) this.handle(kind, id, payload);
+      else this.discard(kind, payload, calls.get(id), callbacks.get(id));
     }
     if (this.isOpen) this.updateKeepAlive();
-    else this.cancelAll();
+  }
+
+  /** For events that came together with the one that closed the library: only releases the objects in it. */
+  private discard(kind: number, payload: Reader, call?: Call, callback?: Callback): void {
+    try {
+      if (kind === Event.result && call) this.readResult(payload, call.readResult);
+      if (kind === Event.streamItem) call?.readItem?.(payload);
+      if (kind === Event.callbackRequest) payload.int();
+      if (kind === Event.callbackEvent || kind === Event.callbackRequest) callback?.read(payload);
+    } catch {
+      // The call already ended as cancelled, so nobody gets the error.
+    }
+    payload.discard();
   }
 
   private handle(kind: number, id: number, payload: Reader): void {
@@ -314,9 +324,7 @@ export class Library {
         const callback = this.callbacks.get(id);
         if (callback?.style !== "event") return;
         try {
-          const values = payload.complete(callback.read);
-          if (this.isOpen) callback.run(values);
-          else payload.discard();
+          callback.run(payload.complete(callback.read));
         } catch (error) {
           // Like an error in any other event handler. It must not stop the other events.
           queueMicrotask(() => {
@@ -330,9 +338,7 @@ export class Library {
         if (callback?.style !== "request") return;
         const request = payload.int();
         try {
-          const values = payload.complete(callback.read);
-          if (this.isOpen) void this.answer(request, callback.run(values));
-          else payload.discard();
+          void this.answer(request, callback.run(payload.complete(callback.read)));
         } catch (error) {
           void this.answer(request, Promise.reject(error));
         }
