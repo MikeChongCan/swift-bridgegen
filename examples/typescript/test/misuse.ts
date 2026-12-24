@@ -133,7 +133,7 @@ export function defineMisuseTests(test: Test, options?: LoadOptions): void {
     await eventually(() => swiftDebug().runningCalls === 0, "all calls end");
     const { objects } = swiftDebug();
     let events = 0;
-    const others = [errorOf(() => waitForever()), errorOf(() => addLater(1, 2, { milliseconds: 0 }))];
+    const other = errorOf(() => waitForever());
     const call = errorOf(() =>
       progressThenAccount({
         onProgress: (_, account) => {
@@ -145,11 +145,12 @@ export function defineMisuseTests(test: Test, options?: LoadOptions): void {
     );
     // Now all events are in one batch.
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
-    // Calls end as cancelled, also if their result is in the batch.
-    for (const error of [await call, ...(await Promise.all(others))]) {
+    // The result of the first call is in the batch, after the event. Both calls end as cancelled.
+    const errors = [await call, await other];
+    loadBridgeDemo(libraryPath, options);
+    for (const error of errors) {
       if (!(error instanceof SwiftCancelledError)) throw new Error(`expected a cancelled call, got ${String(error)}`);
     }
-    loadBridgeDemo(libraryPath, options);
     expect(events, 1);
     expect(swiftDebug().objects <= objects, true, `${swiftDebug().objects - objects} objects leaked`);
   });
