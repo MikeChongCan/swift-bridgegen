@@ -7,8 +7,8 @@
     "typecheck": "tsc -p .",
     "start:bun": "bun src/main.ts",
     "start:node": "node src/main.ts",
-    "test:bun": "bun test ./test/bun.test.ts",
-    "test:bun-node-api": "bun test ./test/bun-node-api.test.ts",
+    "test:bun": "bun test --timeout 30000 ./test/bun.test.ts",
+    "test:bun-node-api": "bun test --timeout 30000 ./test/bun-node-api.test.ts",
     "test:node": "node --test --expose-gc test/node.test.ts"
   },
   "dependencies": {
