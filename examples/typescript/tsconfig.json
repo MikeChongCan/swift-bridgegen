@@ -4,14 +4,14 @@
     "module": "Preserve",
     "moduleResolution": "bundler",
     "lib": ["ESNext"],
-    "types": ["bun"],
+    "types": ["bun", "node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "noUnusedLocals": true,
+    "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "resolveJsonModule": true,
     "noEmit": true
   },
   "include": ["src", "test", "*.ts"]

@@ -14,7 +14,8 @@ typedef Session = Pointer<Void>;
 typedef Bytes = Pointer<Uint8>;
 
 typedef SignalNative = Int8 Function(Int64, Pointer<Void>);
-typedef SyncCallbackNative = Bytes Function(Int64, Bytes, Int64);
+typedef SyncCallbackNative =
+    Bytes Function(Pointer<Void>, Int64, Bytes, Int64);
 typedef OpenNative =
     Session Function(
       Pointer<NativeFunction<SignalNative>>,
@@ -419,7 +420,12 @@ final class BridgeLibrary implements Finalizable {
 
   void removeCallback(int id) => _callbacks.remove(id);
 
-  Bytes _runSyncCallback(int id, Bytes arguments, int length) {
+  Bytes _runSyncCallback(
+    Pointer<Void> _,
+    int id,
+    Bytes arguments,
+    int length,
+  ) {
     var writer = BridgeWriter(this);
     try {
       final encode = (_callbacks[id]! as _SyncCallback).run(

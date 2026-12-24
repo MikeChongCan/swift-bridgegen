@@ -223,6 +223,24 @@ private func emitDirectThunk(_ function: Function, owner: Class?, accessor: Acce
         let call = invocation(function, owner: owner, accessor: accessor)
         out.line(function.result == .scalar(.int) ? "return Int64(\(call))" : function.result == .void ? call : "return \(call)")
     }
+
+    // The same function for hosts that cannot call every C signature.
+    var types: [String] = function.kind == .method ? ["UnsafeMutableRawPointer"] : []
+    for parameter in function.parameters {
+        if case .value(let type) = parameter.type { types.append(cType(type)) }
+    }
+    let slots = types.enumerated().map { "\($1)(bridgeSlot: _slots[\($0)])" }
+    let call = "\(function.symbol)(\(slots.joined(separator: ", ")))"
+    out.line()
+    out.line("@c(\(function.symbol)__slots)")
+    out.block("public nonisolated func \(function.symbol)__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {") { out in
+        if function.result == .void {
+            out.line(call)
+            out.line("return 0")
+        } else {
+            out.line("return \(call).bridgeSlot")
+        }
+    }
 }
 
 /// The call of the user's function, with `_a0`, `_a1` … as arguments.

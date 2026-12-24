@@ -1,0 +1,5 @@
+{
+  "name": "swift-bridgegen-workspace",
+  "private": true,
+  "workspaces": ["hosts/typescript", "examples/typescript"]
+}

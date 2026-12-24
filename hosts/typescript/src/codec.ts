@@ -54,7 +54,11 @@ export class Writer {
   private readonly retained: number[] = [];
   private readonly callbacks: number[] = [];
 
-  constructor(private readonly library: Library) {}
+  private readonly library: Library;
+
+  constructor(library: Library) {
+    this.library = library;
+  }
 
   get bytes(): Uint8Array {
     return this.data.subarray(0, this.length);
@@ -180,7 +184,10 @@ export class Reader {
   private readonly view: DataView;
   private offset = 0;
 
-  constructor(private readonly data: Uint8Array) {
+  private readonly data: Uint8Array;
+
+  constructor(data: Uint8Array) {
+    this.data = data;
     this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
   }
 

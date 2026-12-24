@@ -524,14 +524,29 @@ public nonisolated func sbg_BridgeDemo_add(_ _a0: Int64, _ _a1: Int64) -> Int64 
     return Int64(add(_a0, _a1))
 }
 
+@c(sbg_BridgeDemo_add__slots)
+public nonisolated func sbg_BridgeDemo_add__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_add(Int64(bridgeSlot: _slots[0]), Int64(bridgeSlot: _slots[1])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_isEven)
 public nonisolated func sbg_BridgeDemo_isEven(_ _a0: Int32) -> Bool {
     return isEven(_a0)
 }
 
+@c(sbg_BridgeDemo_isEven__slots)
+public nonisolated func sbg_BridgeDemo_isEven__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_isEven(Int32(bridgeSlot: _slots[0])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_half)
 public nonisolated func sbg_BridgeDemo_half(_ _a0: Double) -> Double {
     return half(of: _a0)
+}
+
+@c(sbg_BridgeDemo_half__slots)
+public nonisolated func sbg_BridgeDemo_half__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_half(Double(bridgeSlot: _slots[0])).bridgeSlot
 }
 
 @c(sbg_BridgeDemo_greet)
@@ -604,6 +619,11 @@ public nonisolated func sbg_BridgeDemo_default(_ _a0: Int64, _ _a1: Int64) -> In
     return Int64(`default`(in: _a0, class: _a1))
 }
 
+@c(sbg_BridgeDemo_default__slots)
+public nonisolated func sbg_BridgeDemo_default__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_default(Int64(bridgeSlot: _slots[0]), Int64(bridgeSlot: _slots[1])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_echoNumbers)
 public nonisolated func sbg_BridgeDemo_echoNumbers(_ _session: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
     bridgeCall(_bytes, _length, bridgeErrors, { _reader in try Numbers.bridgeRead(&_reader) }) { _arguments, _writer in
@@ -618,14 +638,29 @@ public nonisolated func sbg_BridgeDemo_directInt8(_ _a0: Int8) -> Int8 {
     return directInt8(_a0)
 }
 
+@c(sbg_BridgeDemo_directInt8__slots)
+public nonisolated func sbg_BridgeDemo_directInt8__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_directInt8(Int8(bridgeSlot: _slots[0])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_directUInt32)
 public nonisolated func sbg_BridgeDemo_directUInt32(_ _a0: UInt32) -> UInt32 {
     return directUInt32(_a0)
 }
 
+@c(sbg_BridgeDemo_directUInt32__slots)
+public nonisolated func sbg_BridgeDemo_directUInt32__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_directUInt32(UInt32(bridgeSlot: _slots[0])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_directFloat)
 public nonisolated func sbg_BridgeDemo_directFloat(_ _a0: Float) -> Float {
     return directFloat(_a0)
+}
+
+@c(sbg_BridgeDemo_directFloat__slots)
+public nonisolated func sbg_BridgeDemo_directFloat__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_directFloat(Float(bridgeSlot: _slots[0])).bridgeSlot
 }
 
 @c(sbg_BridgeDemo_echoUInt)
@@ -651,9 +686,19 @@ public nonisolated func sbg_BridgeDemo_echoInt(_ _a0: Int64) -> Int64 {
     return Int64(echoInt(_a0))
 }
 
+@c(sbg_BridgeDemo_echoInt__slots)
+public nonisolated func sbg_BridgeDemo_echoInt__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_echoInt(Int64(bridgeSlot: _slots[0])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_echoInt64)
 public nonisolated func sbg_BridgeDemo_echoInt64(_ _a0: Int64) -> Int64 {
     return echoInt64(_a0)
+}
+
+@c(sbg_BridgeDemo_echoInt64__slots)
+public nonisolated func sbg_BridgeDemo_echoInt64__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_echoInt64(Int64(bridgeSlot: _slots[0])).bridgeSlot
 }
 
 @c(sbg_BridgeDemo_echoProfile)
@@ -796,6 +841,11 @@ public nonisolated func sbg_BridgeDemo_Counter_increment(_ _object: UnsafeMutabl
     return Int64(_target.increment(by: _a0))
 }
 
+@c(sbg_BridgeDemo_Counter_increment__slots)
+public nonisolated func sbg_BridgeDemo_Counter_increment__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_Counter_increment(UnsafeMutableRawPointer(bridgeSlot: _slots[0]), Int64(bridgeSlot: _slots[1])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_Counter_describe)
 public nonisolated func sbg_BridgeDemo_Counter_describe(_ _session: UnsafeMutableRawPointer, _ _object: UnsafeMutableRawPointer, _ _bytes: UnsafePointer<UInt8>?, _ _length: Int64) -> UnsafeMutablePointer<UInt8>? {
     bridgeCall(_bytes, _length, bridgeErrors, { _ in Counter.bridgeBorrow(_object) }) { _arguments, _writer in
@@ -836,11 +886,22 @@ public nonisolated func sbg_BridgeDemo_Counter_get_value(_ _object: UnsafeMutabl
     return Int64(_target.value)
 }
 
+@c(sbg_BridgeDemo_Counter_get_value__slots)
+public nonisolated func sbg_BridgeDemo_Counter_get_value__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_Counter_get_value(UnsafeMutableRawPointer(bridgeSlot: _slots[0])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_Counter_set_value)
 public nonisolated func sbg_BridgeDemo_Counter_set_value(_ _object: UnsafeMutableRawPointer, _ _a0: Int64) {
     let _target = Counter.bridgeBorrow(_object)
     let _a0 = Int(_a0)
     _target.value = _a0
+}
+
+@c(sbg_BridgeDemo_Counter_set_value__slots)
+public nonisolated func sbg_BridgeDemo_Counter_set_value__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    sbg_BridgeDemo_Counter_set_value(UnsafeMutableRawPointer(bridgeSlot: _slots[0]), Int64(bridgeSlot: _slots[1]))
+    return 0
 }
 
 @c(sbg_BridgeDemo_Counter_get_label)
@@ -866,9 +927,19 @@ public nonisolated func sbg_BridgeDemo_Counter_get_changes(_ _object: UnsafeMuta
     return Int64(_target.changes)
 }
 
+@c(sbg_BridgeDemo_Counter_get_changes__slots)
+public nonisolated func sbg_BridgeDemo_Counter_get_changes__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_Counter_get_changes(UnsafeMutableRawPointer(bridgeSlot: _slots[0])).bridgeSlot
+}
+
 @c(sbg_BridgeDemo_Counter_get_defaultStep)
 public nonisolated func sbg_BridgeDemo_Counter_get_defaultStep() -> Int64 {
     return Int64(Counter.defaultStep)
+}
+
+@c(sbg_BridgeDemo_Counter_get_defaultStep__slots)
+public nonisolated func sbg_BridgeDemo_Counter_get_defaultStep__slots(_ _slots: UnsafePointer<UInt64>) -> UInt64 {
+    return sbg_BridgeDemo_Counter_get_defaultStep().bridgeSlot
 }
 
 @c(sbg_BridgeDemo_Notifier_init)

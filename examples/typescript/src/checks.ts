@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { inspect, isDeepStrictEqual } from "node:util";
 import {
   Account,
   accountStream,
@@ -71,8 +73,8 @@ export interface Check {
 }
 
 export function expect(actual: unknown, expected: unknown, what = ""): void {
-  if (!Bun.deepEquals(actual, expected, true)) {
-    throw new Error(`${what && `${what}: `}expected ${Bun.inspect(expected)}, got ${Bun.inspect(actual)}`);
+  if (!isDeepStrictEqual(actual, expected)) {
+    throw new Error(`${what && `${what}: `}expected ${inspect(expected)}, got ${inspect(actual)}`);
   }
 }
 
@@ -91,7 +93,7 @@ async function expectError<E>(type: abstract new (...args: any[]) => E, body: ()
 export async function eventually(condition: () => boolean | Promise<boolean>, what: string): Promise<void> {
   for (let i = 0; i < 500; i++) {
     if (await condition()) return;
-    await Bun.sleep(10);
+    await sleep(10);
   }
   throw new Error(`timeout: ${what}`);
 }
@@ -191,7 +193,7 @@ export const checks: Check[] = [
   {
     name: "strings",
     run() {
-      expect(greet("Bun"), "Hello, Bun!");
+      expect(greet("Script"), "Hello, Script!");
       expect(greet("Zoë 🧑‍🚀\u0000日本"), "Hello, Zoë 🧑‍🚀\u0000日本!");
       const long = "é".repeat(100000);
       expect(greet(long, { punctuation: "" }), `Hello, ${long}`);
@@ -327,7 +329,7 @@ export const checks: Check[] = [
       const before = await cancelledWaits();
       const controller = new AbortController();
       const waiting = expectError(SwiftCancelledError, () => waitForever({ signal: controller.signal }));
-      await Bun.sleep(20);
+      await sleep(20);
       controller.abort();
       await waiting;
       expect(await cancelledWaits(), before + 1, "Swift saw the cancel");
@@ -388,7 +390,7 @@ export const checks: Check[] = [
     async run() {
       const stream = numbersOnDemand();
       expect(await stream.next(), { value: 0, done: false });
-      await Bun.sleep(100);
+      await sleep(100);
       const produced = await producedNumbers();
       if (produced > 40) throw new Error(`Swift made ${produced} values for one that was read`);
       for (let i = 1; i < 100; i++) expect((await stream.next()).value, i);
@@ -509,7 +511,7 @@ export const checks: Check[] = [
       expect(await askHost("four", { answer: (q) => q.length }), 8);
       const late = await askHost("x", {
         answer: async () => {
-          await Bun.sleep(5);
+          await sleep(5);
           return add(20, 1);
         },
       });
@@ -526,7 +528,7 @@ export const checks: Check[] = [
       const total = await askHostInParallel({
         count: 500,
         answer: async (value) => {
-          await Bun.sleep(value % 3);
+          await sleep(value % 3);
           return value;
         },
       });
@@ -570,7 +572,7 @@ export const checks: Check[] = [
       await call;
       // An answer that comes too late has no effect.
       answer.resolve(1);
-      await Bun.sleep(5);
+      await sleep(5);
     },
   },
   {
@@ -606,7 +608,7 @@ export async function runChecks(onResult: (result: CheckResult) => void = () => 
     try {
       await Promise.race([
         run(),
-        Bun.sleep(30000).then(() => {
+        sleep(30000, undefined, { ref: false }).then(() => {
           throw new Error("timeout");
         }),
       ]);

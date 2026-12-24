@@ -21,7 +21,11 @@ export class SwiftStream<T> implements AsyncIterableIterator<T>, AsyncDisposable
   private failure: { error: unknown } | null = null;
   private taken = 0;
 
-  constructor(private readonly source: StreamSource) {}
+  private readonly source: StreamSource;
+
+  constructor(source: StreamSource) {
+    this.source = source;
+  }
 
   [Symbol.asyncIterator](): this {
     return this;

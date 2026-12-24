@@ -1,4 +1,4 @@
-/// Writes the TypeScript side for Bun.
+/// Writes the TypeScript side. The output is the same for Bun and Node.js, and Node.js can run it without a compiler.
 public func emitTypeScript(_ module: Module) throws -> String {
     try TypeScriptEmitter(module: module).emit()
 }
@@ -31,7 +31,7 @@ private struct TypeScriptEmitter {
         "instanceof", "interface", "let", "new", "null", "package", "private", "protected", "public", "return", "static",
         "super", "switch", "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "with", "yield",
         // Names in the generated code.
-        "sb", "library", "options", "call", "w", "r", "v", "s", "c", "b", "n",
+        "sb", "library", "options", "call", "w", "r", "v", "current", "description",
     ]
     static let globals: Set<String> = [
         "AbortSignal", "Array", "BigInt", "Error", "Map", "Object", "Promise", "Set", "String", "Symbol", "Uint8Array", "Date",
@@ -268,12 +268,11 @@ private struct TypeScriptEmitter {
         let encode = writes.isEmpty ? "() => {}" : "(w) => {\n\(writes.map { "  \($0)" }.joined(separator: "\n"))\n}"
         let result = decode ?? read(function.result)
         let reader = "(\(result.contains("r.") || result.contains("(r)") ? "r" : "")) => \(result)"
-        let target = function.kind == .method ? "this.swiftPointer, " : ""
-        let name = "library().functions.\(function.symbol)!"
+        let arguments = "\(string(function.symbol)), \(function.kind == .method ? "this" : "null"), \(encode), \(reader)"
         switch function.style {
-        case .sync: return "library().call((s, b, n) => \(name)(s, \(target)b, n), \(encode), \(reader))"
-        case .async: return "library().callAsync((s, c, b, n) => \(name)(s, c, \(target)b, n), \(encode), \(reader), call)"
-        case .stream: return "library().stream((s, c, b, n) => \(name)(s, c, \(target)b, n), \(encode), \(reader))"
+        case .sync: return "library().call(\(arguments))"
+        case .async: return "library().callAsync(\(arguments), call)"
+        case .stream: return "library().stream(\(arguments))"
         }
     }
 
@@ -283,8 +282,12 @@ private struct TypeScriptEmitter {
             guard case .value(.scalar(let scalar)) = parameter.type else { continue }
             arguments.append(check(scalar, value(parameter)))
         }
-        let call = "library().functions.\(function.symbol)!(\(arguments.joined(separator: ", ")))"
-        return function.result == .scalar(.int) ? "sb.toInt(\(call))" : call
+        let call = "library().callDirect(\(([string(function.symbol)] + arguments).joined(separator: ", ")))"
+        switch function.result {
+        case .void: return call
+        case .scalar(.int): return "sb.toInt(\(call) as bigint)"
+        default: return "\(call) as \(typeScript(function.result))"
+        }
     }
 
     func check(_ scalar: Scalar, _ value: String) -> String {
@@ -463,9 +466,10 @@ private struct TypeScriptEmitter {
         out.line("/** Swift threw a `\(type.name)`. */")
         out.block("export class \(name) extends sb.SwiftException {") { out in
             out.line("override name = \(string(name));")
-            out.block("constructor(readonly value: \(type.name)) {") { out in
-                out.line(
-                    "super(\(string("\(module.name).\(type.name)")), \(string(type.name + " ")) + Bun.inspect(value, { compact: true }));")
+            out.line("readonly value: \(type.name);")
+            out.block("constructor(value: \(type.name)) {") { out in
+                out.line("super(\(string("\(module.name).\(type.name)")), sb.describe(value));")
+                out.line("this.value = value;")
             }
         }
     }
@@ -523,9 +527,9 @@ private struct TypeScriptEmitter {
         }
         out.line()
         out.line("/** Loads the Swift library. Call it once, before all other functions. */")
-        out.block("export function load\(module.name)(path: string): void {") { out in
+        out.block("export function load\(module.name)(path: string, options?: sb.LoadOptions): void {") { out in
             out.line("if (current) throw new sb.SwiftBridgeError(\"\(module.name) is already loaded\");")
-            out.line("current = new sb.Library(path, description);")
+            out.line("current = new sb.Library(path, description, options);")
         }
         out.line()
         out.line("/** Cancels all calls. The process does this at its end. */")
@@ -542,8 +546,7 @@ private struct TypeScriptEmitter {
             out.line("interfaceHash: 0x\(String(module.interfaceHash, radix: 16))n,")
             out.block("functions: {", "},") { out in
                 for function in module.allFunctions {
-                    let (parameters, result) = nativeSignature(function)
-                    out.line("\(function.symbol): [[\(parameters.map(string).joined(separator: ", "))], \(string(result))],")
+                    out.line("\(function.symbol): \(shape(function)),")
                 }
             }
             out.block("readError(index, r) {", "},") { out in
@@ -559,27 +562,31 @@ private struct TypeScriptEmitter {
         }
     }
 
-    func nativeSignature(_ function: Function) -> ([String], String) {
-        let object = function.kind == .method ? ["ptr"] : []
-        if function.isDirect {
-            let parameters = function.parameters.map { parameter -> String in
-                if case .value(let type) = parameter.type { cType(type) } else { "ptr" }
-            }
-            return (object + parameters, cType(function.result))
+    /// What the transport must know to call the C function.
+    func shape(_ function: Function) -> String {
+        let isMethod = function.kind == .method
+        guard function.isDirect else {
+            return "{ kind: \(string(function.style == .sync ? "sync" : "async")), isMethod: \(isMethod) }"
         }
-        let call = function.style == .sync ? [] : ["i64"]
-        return (["ptr"] + call + object + ["ptr", "i64"], function.style == .sync ? "ptr" : "void")
+        var parameters = isMethod ? ["pointer"] : []
+        for parameter in function.parameters {
+            if case .value(let type) = parameter.type { parameters.append(cType(type)) }
+        }
+        return
+            "{ kind: \"direct\", parameters: [\(parameters.map(string).joined(separator: ", "))], result: \(string(cType(function.result))) }"
     }
 
     func cType(_ type: TypeRef) -> String {
         guard case .scalar(let scalar) = type else { return "void" }
         switch scalar {
         case .bool: return "bool"
-        case .int, .int64: return "i64"
+        case .int: return "int"
+        case .int64: return "i64"
         case .int8: return "i8"
         case .int16: return "i16"
         case .int32: return "i32"
-        case .uint, .uint64: return "u64"
+        // Never direct.
+        case .uint, .uint64: return "void"
         case .uint8: return "u8"
         case .uint16: return "u16"
         case .uint32: return "u32"

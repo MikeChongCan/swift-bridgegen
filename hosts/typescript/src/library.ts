@@ -1,8 +1,9 @@
-import { dlopen, JSCallback, type Pointer, read, toArrayBuffer } from "bun:ffi";
-
+import { defaultTransport } from "#transport";
 import { Reader, Writer } from "./codec.ts";
 import { SwiftBridgeError, SwiftCancelledError, SwiftException } from "./errors.ts";
+import type { SwiftObject } from "./object.ts";
 import { SwiftStream } from "./stream.ts";
+import type { DirectValue, FunctionShape, NativeLibrary, Transport } from "./transport.ts";
 
 export type Encode = (writer: Writer) => void;
 export type Decode<T> = (reader: Reader) => T;
@@ -24,38 +25,17 @@ export interface SwiftDebug {
   readonly runningCalls: number;
 }
 
-type CType = "void" | "bool" | "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "f32" | "f64" | "ptr";
-
-export type Signature = readonly [arguments: readonly CType[], result: CType];
-
-export interface LibraryDescription {
-  /** The start of the names of the runtime functions, for example `sbg_MyModule__`. */
-  prefix: string;
-  interfaceHash: bigint;
-  functions: Record<string, Signature>;
-  readError(index: number, reader: Reader): Error;
+export interface LoadOptions {
+  /** How to call C functions. The default is `bun:ffi` in Bun and a Node-API addon in Node.js. */
+  transport?: Transport;
 }
 
-const runtimeFunctions = {
-  interface_hash: [[], "u64"],
-  open: [["ptr", "i64", "ptr", "ptr"], "ptr"],
-  close: [["ptr"], "void"],
-  drain: [["ptr"], "ptr"],
-  cancel: [["ptr", "i64"], "void"],
-  credit: [["ptr", "i64", "i64"], "void"],
-  reply: [["ptr", "i64", "ptr", "i64"], "void"],
-  alloc: [["i64"], "ptr"],
-  free: [["ptr"], "void"],
-  retain: [["ptr"], "void"],
-  release: [["ptr"], "void"],
-  debug_count: [["i32"], "i64"],
-} as const satisfies Record<string, Signature>;
-
-// The types of the arguments are checked by the generated code.
-// biome-ignore lint/suspicious/noExplicitAny: native functions
-type NativeFunction = (...args: any[]) => any;
-
-const blockHeader = 8;
+export interface LibraryDescription {
+  prefix: string;
+  interfaceHash: bigint;
+  functions: Readonly<Record<string, FunctionShape>>;
+  readError(index: number, reader: Reader): Error;
+}
 
 const Status = { value: 0, exportedError: 1, otherError: 2, cancelled: 3, bridgeError: 4 } as const;
 const Event = { result: 0, streamItem: 1, callbackEvent: 2, callbackRequest: 3, callbackRelease: 4 } as const;
@@ -73,93 +53,57 @@ type Callback =
 /**
  * The connection between this JavaScript context and one Swift library.
  *
- * Swift puts events in a queue and calls one thread-safe `JSCallback`. It has no data: it only makes the event loop
- * drain the queue. So a lost order or many calls at once cannot damage anything.
+ * Swift puts events in a queue and signals the event loop. The signal has no data: it only makes the event loop drain
+ * the queue. So the order of signals does not matter, and one signal is enough for many events.
  */
 export class Library {
-  /** The exported functions, by C name. */
-  readonly functions: Record<string, NativeFunction>;
-  private readonly runtime: Record<keyof typeof runtimeFunctions, NativeFunction>;
-  private readonly signal: JSCallback;
-  private readonly syncCallback: JSCallback;
-  private session: Pointer | null;
-
+  private readonly description: LibraryDescription;
+  private readonly native: NativeLibrary;
+  private isOpen = true;
   private lastId = 0;
   private readonly calls = new Map<number, Call>();
   private readonly callbacks = new Map<number, Callback>();
   private keepAlive: ReturnType<typeof setInterval> | null = null;
 
-  constructor(
-    path: string,
-    private readonly description: LibraryDescription,
-  ) {
-    const names = Object.entries(runtimeFunctions).map(([name, type]) => [description.prefix + name, type] as const);
-    const symbols = dlopen(
-      path,
-      Object.fromEntries(
-        [...names, ...Object.entries(description.functions)].map(([name, [args, returns]]) => [
-          name,
-          { args: [...args], returns },
-        ]),
-      ),
-    ).symbols as unknown as Record<string, NativeFunction>;
-    this.functions = symbols;
-    this.runtime = Object.fromEntries(
-      Object.keys(runtimeFunctions).map((name) => [name, symbols[description.prefix + name]]),
-    ) as typeof this.runtime;
-
-    if (this.runtime.interface_hash() !== description.interfaceHash) {
+  constructor(path: string, description: LibraryDescription, options: LoadOptions = {}) {
+    this.description = description;
+    this.native = (options.transport ?? defaultTransport)(path, description.prefix, description.functions);
+    if (this.native.interfaceHash() !== description.interfaceHash) {
       throw new SwiftBridgeError(
         "the TypeScript bindings and the Swift library are from different versions; run swift-bridgegen again and rebuild",
       );
     }
-    this.signal = new JSCallback(() => this.drain(), { args: ["i64", "ptr"], returns: "void", threadsafe: true });
-    this.syncCallback = new JSCallback(
-      (id: bigint, bytes: Pointer | null, length: bigint) => this.runSyncCallback(Number(id), bytes, Number(length)),
-      { args: ["i64", "ptr", "i64"], returns: "ptr" },
-    );
-    this.session = this.runtime.open(this.signal.ptr, 0, null, this.syncCallback.ptr) as Pointer;
+    this.native.open({
+      onSignal: () => this.drain(),
+      onCallback: (id, bytes) => this.runSyncCallback(id, bytes),
+    });
     // Swift threads must not call JavaScript while the process ends.
     process.once("exit", this.close);
   }
 
   /** Cancels all calls. Swift does not call JavaScript after this. */
   readonly close = (): void => {
-    if (this.session === null) return;
-    const session = this.session;
-    this.session = null;
+    if (!this.isOpen) return;
+    this.isOpen = false;
     process.off("exit", this.close);
-    this.runtime.close(session);
-    for (const call of [...this.calls.values()]) call.onResult(cancelledResult());
+    this.native.close();
+    const calls = [...this.calls.values()];
     this.calls.clear();
     this.callbacks.clear();
     this.updateKeepAlive();
-    // A signal that is already in the event loop still uses the callbacks, so free them after it.
-    setTimeout(() => {
-      this.signal.close();
-      this.syncCallback.close();
-    }, 100).unref();
+    for (const call of calls) call.onResult(new Reader(new Uint8Array([Status.cancelled])));
   };
 
   get debug(): SwiftDebug {
-    const count = (kind: number) => Number(this.runtime.debug_count(kind));
     return {
-      get objects() {
-        return count(0);
-      },
-      get blocks() {
-        return count(1);
-      },
-      get sessions() {
-        return count(2);
-      },
-      get runningCalls() {
-        return count(3);
-      },
+      objects: this.native.debugCount(0),
+      blocks: this.native.debugCount(1),
+      sessions: this.native.debugCount(2),
+      runningCalls: this.native.debugCount(3),
     };
   }
 
-  /** Bun does not wait for promises, so a timer keeps the process alive while Swift works. */
+  /** The event loop does not wait for promises, so a timer keeps the process alive while Swift works. */
   private updateKeepAlive(): void {
     const isBusy = this.calls.size > 0 || this.callbacks.size > 0;
     if (isBusy && this.keepAlive === null) {
@@ -173,25 +117,17 @@ export class Library {
   // Objects
 
   retain(pointer: number): void {
-    this.runtime.retain(pointer);
+    this.native.retain(pointer);
   }
   release(pointer: number): void {
-    this.runtime.release(pointer);
+    this.native.release(pointer);
   }
 
   // Calls
 
-  private openSession(): Pointer {
-    if (this.session === null) throw new SwiftBridgeError("the Swift library is closed");
-    return this.session;
-  }
-
-  /** Gives Swift the encoded arguments. Swift copies them before it returns. */
-  private withArguments<T>(
-    encode: Encode,
-    invoke: (session: Pointer, bytes: Uint8Array | null, length: number) => T,
-  ): T {
-    const session = this.openSession();
+  /** Swift copies the arguments before `invoke` returns. */
+  private withArguments<T>(encode: Encode, invoke: (bytes: Uint8Array) => T): T {
+    if (!this.isOpen) throw new SwiftBridgeError("the Swift library is closed");
     const writer = new Writer(this);
     try {
       encode(writer);
@@ -200,17 +136,7 @@ export class Library {
       throw error;
     }
     this.updateKeepAlive();
-    const { bytes } = writer;
-    return invoke(session, bytes.length > 0 ? bytes : null, bytes.length);
-  }
-
-  private takeBlock<T>(block: Pointer, body: (reader: Reader) => T): T {
-    try {
-      const length = Number(read.u64(block, 0));
-      return body(new Reader(length > 0 ? new Uint8Array(toArrayBuffer(block, blockHeader, length)) : new Uint8Array()));
-    } finally {
-      this.runtime.free(block);
-    }
+    return invoke(writer.bytes);
   }
 
   private readResult<T>(reader: Reader, decode: Decode<T>): T {
@@ -231,17 +157,22 @@ export class Library {
     }
   }
 
-  call<T>(
-    invoke: (session: Pointer, bytes: Uint8Array | null, length: number) => Pointer,
-    encode: Encode,
-    decode: Decode<T>,
-  ): T {
-    return this.takeBlock(this.withArguments(encode, invoke), (reader) => this.readResult(reader, decode));
+  /** For functions that have only numbers. */
+  callDirect(name: string, ...parameters: DirectValue[]): DirectValue | undefined {
+    return this.native.callDirect(name, parameters);
+  }
+
+  call<T>(name: string, object: SwiftObject | null, encode: Encode, decode: Decode<T>): T {
+    const result = this.withArguments(encode, (bytes) =>
+      this.native.callSync(name, object?.swiftPointer ?? 0, bytes),
+    );
+    return this.readResult(new Reader(result), decode);
   }
 
   /** It is `async`, so that errors in the arguments also reject the promise. */
   async callAsync<T>(
-    invoke: (session: Pointer, call: number, bytes: Uint8Array | null, length: number) => void,
+    name: string,
+    object: SwiftObject | null,
     encode: Encode,
     decode: Decode<T>,
     options?: CallOptions,
@@ -262,7 +193,7 @@ export class Library {
       },
     });
     try {
-      this.withArguments(encode, (session, bytes, length) => invoke(session, id, bytes, length));
+      this.withArguments(encode, (bytes) => this.native.callAsync(name, id, object?.swiftPointer ?? 0, bytes));
     } catch (error) {
       this.calls.delete(id);
       this.updateKeepAlive();
@@ -273,11 +204,12 @@ export class Library {
   }
 
   private cancel(id: number): void {
-    if (this.session !== null) this.runtime.cancel(this.session, id);
+    if (this.isOpen) this.native.cancel(id);
   }
 
   stream<T>(
-    invoke: (session: Pointer, call: number, bytes: Uint8Array | null, length: number) => void,
+    name: string,
+    object: SwiftObject | null,
     encode: Encode,
     decode: Decode<T>,
   ): SwiftStream<T> {
@@ -304,7 +236,7 @@ export class Library {
           },
         });
         try {
-          this.withArguments(encode, (session, bytes, length) => invoke(session, id, bytes, length));
+          this.withArguments(encode, (bytes) => this.native.callAsync(name, id, object?.swiftPointer ?? 0, bytes));
         } catch (error) {
           this.calls.delete(id);
           this.updateKeepAlive();
@@ -312,7 +244,7 @@ export class Library {
         }
       },
       addCredit: (count) => {
-        if (this.session !== null) this.runtime.credit(this.session, id, count);
+        if (this.isOpen) this.native.credit(id, count);
       },
       cancel: () => this.cancel(id),
     });
@@ -322,16 +254,15 @@ export class Library {
   // Events
 
   private drain(): void {
-    if (this.session === null) return;
-    const block = this.runtime.drain(this.session) as Pointer | null;
-    if (!block) return;
-    this.takeBlock(block, (events) => {
-      while (events.remaining > 0) {
-        const kind = events.uint8();
-        const id = events.int();
-        this.handle(kind, id, events.part(events.uint32()));
-      }
-    });
+    if (!this.isOpen) return;
+    const bytes = this.native.drain();
+    if (!bytes) return;
+    const events = new Reader(bytes);
+    while (events.remaining > 0) {
+      const kind = events.uint8();
+      const id = events.int();
+      this.handle(kind, id, events.part(events.uint32()));
+    }
     this.updateKeepAlive();
   }
 
@@ -379,8 +310,8 @@ export class Library {
     } catch (error) {
       reply = this.makeErrorReply(error);
     }
-    if (this.session === null) return reply.discard();
-    this.runtime.reply(this.session, request, reply.bytes, reply.bytes.length);
+    if (this.isOpen) this.native.reply(request, reply.bytes);
+    else reply.discard();
   }
 
   private makeReply(encode: Encode): Writer {
@@ -429,22 +360,13 @@ export class Library {
     this.callbacks.delete(id);
   }
 
-  private runSyncCallback(id: number, bytes: Pointer | null, length: number): Pointer {
-    let reply: Writer;
+  private runSyncCallback(id: number, bytes: Uint8Array): Uint8Array {
     try {
       const callback = this.callbacks.get(id);
       if (callback?.style !== "synchronous") throw new SwiftBridgeError("unknown callback");
-      const data = bytes && length > 0 ? new Uint8Array(toArrayBuffer(bytes, 0, length)) : new Uint8Array();
-      reply = this.makeReply(callback.run(new Reader(data)));
+      return this.makeReply(callback.run(new Reader(bytes))).bytes;
     } catch (error) {
-      reply = this.makeErrorReply(error);
+      return this.makeErrorReply(error).bytes;
     }
-    const block = this.runtime.alloc(reply.bytes.length) as Pointer;
-    new Uint8Array(toArrayBuffer(block, blockHeader, reply.bytes.length)).set(reply.bytes);
-    return block;
   }
-}
-
-function cancelledResult(): Reader {
-  return new Reader(new Uint8Array([Status.cancelled]));
 }

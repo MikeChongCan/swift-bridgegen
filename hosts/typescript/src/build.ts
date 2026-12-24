@@ -1,6 +1,6 @@
+import { execFile } from "node:child_process";
 import { copyFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { suffix } from "bun:ffi";
 
 export interface BuildOptions {
   /** The folder with `Package.swift`. */
@@ -10,6 +10,18 @@ export interface BuildOptions {
   /** Where the library goes. */
   outputFolder: string;
   configuration?: "release" | "debug";
+}
+
+/** The file name of a library on this computer. */
+export function libraryFileName(product: string): string {
+  switch (process.platform) {
+    case "darwin":
+      return `lib${product}.dylib`;
+    case "win32":
+      return `${product}.dll`;
+    default:
+      return `lib${product}.so`;
+  }
 }
 
 /** Builds a Swift library for this computer and returns its path. On Linux the library contains the Swift runtime. */
@@ -27,20 +39,18 @@ export async function buildSwiftLibrary(options: BuildOptions): Promise<string> 
   ];
   await run(command);
   const folder = (await run([...command, "--show-bin-path"])).trim().split("\n").at(-1) ?? "";
-  const name = `lib${options.product}.${suffix}`;
+  const name = libraryFileName(options.product);
   await mkdir(options.outputFolder, { recursive: true });
   const target = join(options.outputFolder, name);
   await copyFile(join(folder, name), target);
   return target;
 }
 
-async function run(command: string[]): Promise<string> {
-  const child = Bun.spawn(command, { stdout: "pipe", stderr: "pipe" });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (code !== 0) throw new Error(`${command.join(" ")}\nfailed with exit code ${code}\n${output}\n${errors}`);
-  return output;
+function run([program = "", ...args]: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(program, args, { maxBuffer: 1 << 28 }, (error, output, errors) => {
+      if (error) reject(new Error(`${error.message}\n${output}\n${errors}`));
+      else resolve(output);
+    });
+  });
 }

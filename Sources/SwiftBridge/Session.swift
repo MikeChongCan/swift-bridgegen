@@ -3,11 +3,11 @@
 /// `context` and `message` are the values that the host gave to `open`. The result is ignored.
 public typealias BridgeSignal = @convention(c) (_ context: Int64, _ message: UnsafeMutableRawPointer?) -> Int8
 
-/// Runs a host callback on the thread of the current synchronous call. Arguments: callback id, argument bytes,
-/// length. Returns a block (from the `alloc` function of the library) that Swift frees.
-public typealias BridgeSyncCallback = @convention(c) (Int64, UnsafePointer<UInt8>?, Int64) -> UnsafeMutablePointer<
-    UInt8
->?
+/// Runs a host callback on the thread of the current synchronous call. Arguments: the `message` of `open`, callback
+/// id, argument bytes, length. Returns a block (from the `alloc` function of the library) that Swift frees.
+public typealias BridgeSyncCallback = @convention(c) (
+    UnsafeMutableRawPointer?, Int64, UnsafePointer<UInt8>?, Int64
+) -> UnsafeMutablePointer<UInt8>?
 
 let liveSessions = Counter()
 let runningCalls = Counter()
@@ -41,7 +41,7 @@ public final class BridgeSession: @unchecked Sendable {
     private let signal: BridgeSignal?
     private let context: Int64
     private let message: UnsafeMutableRawPointer?
-    let syncCallback: BridgeSyncCallback?
+    private let syncCallback: BridgeSyncCallback?
 
     private var closed = false
     private var signalled = false
@@ -111,6 +111,11 @@ public final class BridgeSession: @unchecked Sendable {
         let session = borrow(pointer)
         let request = session.lock.withLock { session.requests.removeValue(forKey: id) }
         request?.complete(BridgeReader(bytes, length))
+    }
+
+    fileprivate func callHost(_ id: Int64, _ bytes: [UInt8]) -> UnsafeMutablePointer<UInt8>? {
+        guard let syncCallback else { return nil }
+        return bytes.withUnsafeBufferPointer { syncCallback(message, id, $0.baseAddress, Int64($0.count)) }
     }
 
     // MARK: Events
@@ -335,9 +340,7 @@ public final class BridgeCallback: Sendable {
     ) throws -> Value {
         var writer = BridgeWriter()
         write(&writer)
-        guard let function = session.syncCallback,
-            let block = writer.bytes.withUnsafeBufferPointer({ function(id, $0.baseAddress, Int64($0.count)) })
-        else {
+        guard let block = session.callHost(id, writer.bytes) else {
             throw BridgeHostError(description: "the host cannot run synchronous callbacks")
         }
         defer { bridgeFreeBlock(block) }

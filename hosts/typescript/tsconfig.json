@@ -3,15 +3,18 @@
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "bundler",
-    "lib": ["ESNext"],
-    "types": ["bun"],
+    "lib": ["ESNext", "DOM.AsyncIterable"],
+    "types": ["bun", "node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
-    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "rewriteRelativeImportExtensions": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
+    "rootDir": "src",
+    "outDir": "dist",
     "noEmit": true
   },
-  "include": ["src", "test"]
+  "include": ["src"]
 }

@@ -11,9 +11,9 @@ function library(): sb.Library {
 }
 
 /** Loads the Swift library. Call it once, before all other functions. */
-export function loadBridgeDemo(path: string): void {
+export function loadBridgeDemo(path: string, options?: sb.LoadOptions): void {
   if (current) throw new sb.SwiftBridgeError("BridgeDemo is already loaded");
-  current = new sb.Library(path, description);
+  current = new sb.Library(path, description, options);
 }
 
 /** Cancels all calls. The process does this at its end. */
@@ -31,77 +31,77 @@ const description: sb.LibraryDescription = {
   prefix: "sbg_BridgeDemo__",
   interfaceHash: 0x46f891ff56bb66b6n,
   functions: {
-    sbg_BridgeDemo_addLater: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_echoLater: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_makeAccount: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_cancelledWaits: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_waitForever: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_ticks: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_stoppedTickers: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_failingStream: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_brokenStream: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_numbersOnDemand: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_producedNumbers: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_shapeStream: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_accountStream: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_mapValues: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_countWithProgress: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_askHost: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_askHostInParallel: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_withdraw: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_fail: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_failLater: [["ptr", "i64", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_openBox: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_makeBox: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_add: [["i64", "i64"], "i64"],
-    sbg_BridgeDemo_isEven: [["i32"], "bool"],
-    sbg_BridgeDemo_half: [["f64"], "f64"],
-    sbg_BridgeDemo_greet: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_reversed: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_sumOfDoubles: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_sum: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_wordCounts: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_unique: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_firstWord: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_default: [["i64", "i64"], "i64"],
-    sbg_BridgeDemo_echoNumbers: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_directInt8: [["i8"], "i8"],
-    sbg_BridgeDemo_directUInt32: [["u32"], "u32"],
-    sbg_BridgeDemo_directFloat: [["f32"], "f32"],
-    sbg_BridgeDemo_echoUInt: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_maxUInt: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_echoInt: [["i64"], "i64"],
-    sbg_BridgeDemo_echoInt64: [["i64"], "i64"],
-    sbg_BridgeDemo_echoProfile: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_echoShape: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_area: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_nextColor: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_priorityName: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_transpose: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Account_init: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Account_deposit: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_Account_withdraw: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_Account_transfer: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_Account_countdown: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_Account_get_balance: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_Account_get_owner: [["ptr", "ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_init: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_parsing: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_increment: [["ptr", "i64"], "i64"],
-    sbg_BridgeDemo_Counter_describe: [["ptr", "ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_merge: [["ptr", "ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_itself: [["ptr", "ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_pair: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_get_value: [["ptr"], "i64"],
-    sbg_BridgeDemo_Counter_set_value: [["ptr", "i64"], "void"],
-    sbg_BridgeDemo_Counter_get_label: [["ptr", "ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_set_label: [["ptr", "ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Counter_get_changes: [["ptr"], "i64"],
-    sbg_BridgeDemo_Counter_get_defaultStep: [[], "i64"],
-    sbg_BridgeDemo_Notifier_init: [["ptr", "ptr", "i64"], "ptr"],
-    sbg_BridgeDemo_Notifier_setListener: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_Notifier_removeListener: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
-    sbg_BridgeDemo_Notifier_notify: [["ptr", "i64", "ptr", "ptr", "i64"], "void"],
+    sbg_BridgeDemo_addLater: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_echoLater: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_makeAccount: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_cancelledWaits: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_waitForever: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_ticks: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_stoppedTickers: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_failingStream: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_brokenStream: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_numbersOnDemand: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_producedNumbers: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_shapeStream: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_accountStream: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_mapValues: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_countWithProgress: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_askHost: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_askHostInParallel: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_withdraw: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_fail: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_failLater: { kind: "async", isMethod: false },
+    sbg_BridgeDemo_openBox: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_makeBox: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_add: { kind: "direct", parameters: ["int", "int"], result: "int" },
+    sbg_BridgeDemo_isEven: { kind: "direct", parameters: ["i32"], result: "bool" },
+    sbg_BridgeDemo_half: { kind: "direct", parameters: ["f64"], result: "f64" },
+    sbg_BridgeDemo_greet: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_reversed: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_sumOfDoubles: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_sum: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_wordCounts: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_unique: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_firstWord: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_default: { kind: "direct", parameters: ["int", "int"], result: "int" },
+    sbg_BridgeDemo_echoNumbers: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_directInt8: { kind: "direct", parameters: ["i8"], result: "i8" },
+    sbg_BridgeDemo_directUInt32: { kind: "direct", parameters: ["u32"], result: "u32" },
+    sbg_BridgeDemo_directFloat: { kind: "direct", parameters: ["f32"], result: "f32" },
+    sbg_BridgeDemo_echoUInt: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_maxUInt: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_echoInt: { kind: "direct", parameters: ["int"], result: "int" },
+    sbg_BridgeDemo_echoInt64: { kind: "direct", parameters: ["i64"], result: "i64" },
+    sbg_BridgeDemo_echoProfile: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_echoShape: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_area: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_nextColor: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_priorityName: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_transpose: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_Account_init: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_Account_deposit: { kind: "async", isMethod: true },
+    sbg_BridgeDemo_Account_withdraw: { kind: "async", isMethod: true },
+    sbg_BridgeDemo_Account_transfer: { kind: "async", isMethod: true },
+    sbg_BridgeDemo_Account_countdown: { kind: "async", isMethod: true },
+    sbg_BridgeDemo_Account_get_balance: { kind: "async", isMethod: true },
+    sbg_BridgeDemo_Account_get_owner: { kind: "sync", isMethod: true },
+    sbg_BridgeDemo_Counter_init: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_Counter_parsing: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_Counter_increment: { kind: "direct", parameters: ["pointer", "int"], result: "int" },
+    sbg_BridgeDemo_Counter_describe: { kind: "sync", isMethod: true },
+    sbg_BridgeDemo_Counter_merge: { kind: "sync", isMethod: true },
+    sbg_BridgeDemo_Counter_itself: { kind: "sync", isMethod: true },
+    sbg_BridgeDemo_Counter_pair: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_Counter_get_value: { kind: "direct", parameters: ["pointer"], result: "int" },
+    sbg_BridgeDemo_Counter_set_value: { kind: "direct", parameters: ["pointer", "int"], result: "void" },
+    sbg_BridgeDemo_Counter_get_label: { kind: "sync", isMethod: true },
+    sbg_BridgeDemo_Counter_set_label: { kind: "sync", isMethod: true },
+    sbg_BridgeDemo_Counter_get_changes: { kind: "direct", parameters: ["pointer"], result: "int" },
+    sbg_BridgeDemo_Counter_get_defaultStep: { kind: "direct", parameters: [], result: "int" },
+    sbg_BridgeDemo_Notifier_init: { kind: "sync", isMethod: false },
+    sbg_BridgeDemo_Notifier_setListener: { kind: "async", isMethod: true },
+    sbg_BridgeDemo_Notifier_removeListener: { kind: "async", isMethod: true },
+    sbg_BridgeDemo_Notifier_notify: { kind: "async", isMethod: true },
   },
   readError(index, r) {
     switch (index) {
@@ -118,80 +118,80 @@ const description: sb.LibraryDescription = {
 };
 
 /** Adds on another thread after some milliseconds. */
-export function addLater(a: number, b_: number, options: { milliseconds?: number } = {}, call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_addLater!(s, c, b, n), (w) => {
+export function addLater(a: number, b: number, options: { milliseconds?: number } = {}, call?: sb.CallOptions): Promise<number> {
+  return library().callAsync("sbg_BridgeDemo_addLater", null, (w) => {
     w.int(a);
-    w.int(b_);
+    w.int(b);
     w.int(options.milliseconds === undefined ? 1 : options.milliseconds);
   }, (r) => r.int(), call);
 }
 
 export function echoLater(profile: Profile, call?: sb.CallOptions): Promise<Profile> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_echoLater!(s, c, b, n), (w) => {
+  return library().callAsync("sbg_BridgeDemo_echoLater", null, (w) => {
     writeProfile(w, profile);
   }, (r) => readProfile(r), call);
 }
 
 export function makeAccount(options: { owner: string }, call?: sb.CallOptions): Promise<Account> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_makeAccount!(s, c, b, n), (w) => {
+  return library().callAsync("sbg_BridgeDemo_makeAccount", null, (w) => {
     w.string(options.owner);
   }, (r) => sb.SwiftObject.adopt(Account, library(), r.pointer()), call);
 }
 
 /** How often `waitForever` saw a cancellation. */
 export function cancelledWaits(call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_cancelledWaits!(s, c, b, n), () => {}, (r) => r.int(), call);
+  return library().callAsync("sbg_BridgeDemo_cancelledWaits", null, () => {}, (r) => r.int(), call);
 }
 
 /** Ends only when the host cancels it. */
 export function waitForever(call?: sb.CallOptions): Promise<void> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_waitForever!(s, c, b, n), () => {}, () => undefined, call);
+  return library().callAsync("sbg_BridgeDemo_waitForever", null, () => {}, () => undefined, call);
 }
 
 /** Counts to `count`, with a pause between the numbers. */
 export function ticks(options: { count: number; milliseconds?: number }): sb.SwiftStream<number> {
-  return library().stream((s, c, b, n) => library().functions.sbg_BridgeDemo_ticks!(s, c, b, n), (w) => {
+  return library().stream("sbg_BridgeDemo_ticks", null, (w) => {
     w.int(options.count);
     w.int(options.milliseconds === undefined ? 0 : options.milliseconds);
   }, (r) => r.int());
 }
 
 export function stoppedTickers(call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_stoppedTickers!(s, c, b, n), () => {}, (r) => r.int(), call);
+  return library().callAsync("sbg_BridgeDemo_stoppedTickers", null, () => {}, (r) => r.int(), call);
 }
 
 /** Sends two values, then throws. */
 export function failingStream(): sb.SwiftStream<string> {
-  return library().stream((s, c, b, n) => library().functions.sbg_BridgeDemo_failingStream!(s, c, b, n), () => {}, (r) => r.string());
+  return library().stream("sbg_BridgeDemo_failingStream", null, () => {}, (r) => r.string());
 }
 
 /** Fails before the first value. */
 export function brokenStream(): sb.SwiftStream<number> {
-  return library().stream((s, c, b, n) => library().functions.sbg_BridgeDemo_brokenStream!(s, c, b, n), () => {}, (r) => r.int());
+  return library().stream("sbg_BridgeDemo_brokenStream", null, () => {}, (r) => r.int());
 }
 
 /** Produces each number only when the host wants it. `producedNumbers` tells how many. */
 export function numbersOnDemand(): sb.SwiftStream<number> {
-  return library().stream((s, c, b, n) => library().functions.sbg_BridgeDemo_numbersOnDemand!(s, c, b, n), () => {}, (r) => r.int());
+  return library().stream("sbg_BridgeDemo_numbersOnDemand", null, () => {}, (r) => r.int());
 }
 
 export function producedNumbers(call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_producedNumbers!(s, c, b, n), () => {}, (r) => r.int(), call);
+  return library().callAsync("sbg_BridgeDemo_producedNumbers", null, () => {}, (r) => r.int(), call);
 }
 
 export function shapeStream(): sb.SwiftStream<Shape> {
-  return library().stream((s, c, b, n) => library().functions.sbg_BridgeDemo_shapeStream!(s, c, b, n), () => {}, (r) => readShape(r));
+  return library().stream("sbg_BridgeDemo_shapeStream", null, () => {}, (r) => readShape(r));
 }
 
 export function accountStream(options: { count: number }): sb.SwiftStream<Account> {
-  return library().stream((s, c, b, n) => library().functions.sbg_BridgeDemo_accountStream!(s, c, b, n), (w) => {
+  return library().stream("sbg_BridgeDemo_accountStream", null, (w) => {
     w.int(options.count);
   }, (r) => sb.SwiftObject.adopt(Account, library(), r.pointer()));
 }
 
 /** Runs the callback at once, for each value. */
 export function mapValues(values: number[], options: { using: (p0: number) => string }): string[] {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_mapValues!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_mapValues", null, (w) => {
     w.array(values, (v) => w.int(v));
     w.callback(library().addSyncCallback((r) => { const result = options.using(r.int()); return (w) => w.string(result); }));
   }, (r) => r.array(() => r.string()));
@@ -199,7 +199,7 @@ export function mapValues(values: number[], options: { using: (p0: number) => st
 
 /** Reports progress from another thread. */
 export function countWithProgress(options: { to: number; onProgress: (p0: number, p1: string) => void }, call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_countWithProgress!(s, c, b, n), (w) => {
+  return library().callAsync("sbg_BridgeDemo_countWithProgress", null, (w) => {
     w.int(options.to);
     w.callback(library().addEventCallback((r) => options.onProgress(r.int(), r.string())));
   }, (r) => r.int(), call);
@@ -207,7 +207,7 @@ export function countWithProgress(options: { to: number; onProgress: (p0: number
 
 /** Asks the host and waits for the answer. */
 export function askHost(question: string, options: { answer: (p0: string) => number | Promise<number> }, call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_askHost!(s, c, b, n), (w) => {
+  return library().callAsync("sbg_BridgeDemo_askHost", null, (w) => {
     w.string(question);
     w.callback(library().addRequestCallback(async (r) => { const result = await options.answer(r.string()); return (w) => w.int(result); }));
   }, (r) => r.int(), call);
@@ -215,14 +215,14 @@ export function askHost(question: string, options: { answer: (p0: string) => num
 
 /** Asks the host many times at the same time. */
 export function askHostInParallel(options: { count: number; answer: (p0: number) => number | Promise<number> }, call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_askHostInParallel!(s, c, b, n), (w) => {
+  return library().callAsync("sbg_BridgeDemo_askHostInParallel", null, (w) => {
     w.int(options.count);
     w.callback(library().addRequestCallback(async (r) => { const result = await options.answer(r.int()); return (w) => w.int(result); }));
   }, (r) => r.int(), call);
 }
 
 export function withdraw(amount: number, options: { from: number }): number {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_withdraw!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_withdraw", null, (w) => {
     w.int(amount);
     w.int(options.from);
   }, (r) => r.int());
@@ -230,45 +230,45 @@ export function withdraw(amount: number, options: { from: number }): number {
 
 /** Throws the error with this name. */
 export function fail(options: { with: string }): void {
-  library().call((s, b, n) => library().functions.sbg_BridgeDemo_fail!(s, b, n), (w) => {
+  library().call("sbg_BridgeDemo_fail", null, (w) => {
     w.string(options.with);
   }, () => undefined);
 }
 
 export function failLater(options: { with: string }, call?: sb.CallOptions): Promise<number> {
-  return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_failLater!(s, c, b, n), (w) => {
+  return library().callAsync("sbg_BridgeDemo_failLater", null, (w) => {
     w.string(options.with);
   }, (r) => r.int(), call);
 }
 
 export function openBox(box: CounterBox): number {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_openBox!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_openBox", null, (w) => {
     writeCounterBox(w, box);
   }, (r) => r.int());
 }
 
 export function makeBox(value: number): CounterBox {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_makeBox!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_makeBox", null, (w) => {
     w.int(value);
   }, (r) => readCounterBox(r));
 }
 
 /** Adds two numbers. */
-export function add(a: number, b_: number): number {
-  return sb.toInt(library().functions.sbg_BridgeDemo_add!(sb.checkInt(a), sb.checkInt(b_)));
+export function add(a: number, b: number): number {
+  return sb.toInt(library().callDirect("sbg_BridgeDemo_add", sb.checkInt(a), sb.checkInt(b)) as bigint);
 }
 
 export function isEven(value: number): boolean {
-  return library().functions.sbg_BridgeDemo_isEven!(sb.checkInteger(value, -0x80000000, 0x7fffffff, "Int32"));
+  return library().callDirect("sbg_BridgeDemo_isEven", sb.checkInteger(value, -0x80000000, 0x7fffffff, "Int32")) as boolean;
 }
 
 export function half(options: { of: number }): number {
-  return library().functions.sbg_BridgeDemo_half!(sb.checkNumber(options.of));
+  return library().callDirect("sbg_BridgeDemo_half", sb.checkNumber(options.of)) as number;
 }
 
 /** Says hello. */
 export function greet(name: string, options: { times?: number; punctuation?: string } = {}): string {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_greet!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_greet", null, (w) => {
     w.string(name);
     w.int(options.times === undefined ? 1 : options.times);
     w.string(options.punctuation === undefined ? "!" : options.punctuation);
@@ -276,114 +276,114 @@ export function greet(name: string, options: { times?: number; punctuation?: str
 }
 
 export function reversed(bytes: Uint8Array): Uint8Array {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_reversed!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_reversed", null, (w) => {
     w.byteArray(bytes);
   }, (r) => r.byteArray());
 }
 
 export function sumOfDoubles(values: number[]): number {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_sumOfDoubles!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_sumOfDoubles", null, (w) => {
     w.array(values, (v) => w.double(v));
   }, (r) => r.double());
 }
 
 export function sum(values: number[]): number {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_sum!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_sum", null, (w) => {
     w.array(values, (v) => w.int(v));
   }, (r) => r.int());
 }
 
 export function wordCounts(text: string): Map<string, number> {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_wordCounts!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_wordCounts", null, (w) => {
     w.string(text);
   }, (r) => r.map(() => r.string(), () => r.int()));
 }
 
 export function unique(values: number[]): Set<number> {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_unique!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_unique", null, (w) => {
     w.array(values, (v) => w.int(v));
   }, (r) => r.set(() => r.int()));
 }
 
 export function firstWord(text: string | null): string | null {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_firstWord!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_firstWord", null, (w) => {
     w.optional(text, (v) => w.string(v));
   }, (r) => r.optional(() => r.string()));
 }
 
 /** A name that is a keyword in Swift and in the hosts. */
 export function default_(options: { in: number; class: number }): number {
-  return sb.toInt(library().functions.sbg_BridgeDemo_default!(sb.checkInt(options.in), sb.checkInt(options.class)));
+  return sb.toInt(library().callDirect("sbg_BridgeDemo_default", sb.checkInt(options.in), sb.checkInt(options.class)) as bigint);
 }
 
 export function echoNumbers(value: Numbers): Numbers {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_echoNumbers!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_echoNumbers", null, (w) => {
     writeNumbers(w, value);
   }, (r) => readNumbers(r));
 }
 
 export function directInt8(value: number): number {
-  return library().functions.sbg_BridgeDemo_directInt8!(sb.checkInteger(value, -0x80, 0x7f, "Int8"));
+  return library().callDirect("sbg_BridgeDemo_directInt8", sb.checkInteger(value, -0x80, 0x7f, "Int8")) as number;
 }
 
 export function directUInt32(value: number): number {
-  return library().functions.sbg_BridgeDemo_directUInt32!(sb.checkInteger(value, 0, 0xffffffff, "UInt32"));
+  return library().callDirect("sbg_BridgeDemo_directUInt32", sb.checkInteger(value, 0, 0xffffffff, "UInt32")) as number;
 }
 
 export function directFloat(value: number): number {
-  return library().functions.sbg_BridgeDemo_directFloat!(sb.checkNumber(value));
+  return library().callDirect("sbg_BridgeDemo_directFloat", sb.checkNumber(value)) as number;
 }
 
 export function echoUInt(value: number): number {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_echoUInt!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_echoUInt", null, (w) => {
     w.uint(value);
   }, (r) => r.uint());
 }
 
 export function maxUInt(): number {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_maxUInt!(s, b, n), () => {}, (r) => r.uint());
+  return library().call("sbg_BridgeDemo_maxUInt", null, () => {}, (r) => r.uint());
 }
 
 export function echoInt(value: number): number {
-  return sb.toInt(library().functions.sbg_BridgeDemo_echoInt!(sb.checkInt(value)));
+  return sb.toInt(library().callDirect("sbg_BridgeDemo_echoInt", sb.checkInt(value)) as bigint);
 }
 
 export function echoInt64(value: bigint): bigint {
-  return library().functions.sbg_BridgeDemo_echoInt64!(sb.checkInt64(value));
+  return library().callDirect("sbg_BridgeDemo_echoInt64", sb.checkInt64(value)) as bigint;
 }
 
 export function echoProfile(profile: Profile): Profile {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_echoProfile!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_echoProfile", null, (w) => {
     writeProfile(w, profile);
   }, (r) => readProfile(r));
 }
 
 export function echoShape(shape: Shape): Shape {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_echoShape!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_echoShape", null, (w) => {
     writeShape(w, shape);
   }, (r) => readShape(r));
 }
 
 export function area(shape: Shape): number {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_area!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_area", null, (w) => {
     writeShape(w, shape);
   }, (r) => r.double());
 }
 
 export function nextColor(options: { after?: Color } = {}): Color {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_nextColor!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_nextColor", null, (w) => {
     writeColor(w, options.after === undefined ? "red" : options.after);
   }, (r) => readColor(r));
 }
 
 export function priorityName(priority: Priority | null): string {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_priorityName!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_priorityName", null, (w) => {
     w.optional(priority, (v) => writePriority(w, v));
   }, (r) => r.string());
 }
 
 export function transpose(matrix: number[][]): number[][] {
-  return library().call((s, b, n) => library().functions.sbg_BridgeDemo_transpose!(s, b, n), (w) => {
+  return library().call("sbg_BridgeDemo_transpose", null, (w) => {
     w.array(matrix, (v) => w.array(v, (v) => w.double(v)));
   }, (r) => r.array(() => r.array(() => r.double())));
 }
@@ -725,58 +725,64 @@ function readValidationError(r: sb.Reader): ValidationError {
 /** Swift threw a `BankError`. */
 export class BankErrorException extends sb.SwiftException {
   override name = "BankErrorException";
-  constructor(readonly value: BankError) {
-    super("BridgeDemo.BankError", "BankError " + Bun.inspect(value, { compact: true }));
+  readonly value: BankError;
+  constructor(value: BankError) {
+    super("BridgeDemo.BankError", sb.describe(value));
+    this.value = value;
   }
 }
 
 /** Swift threw a `PlainError`. */
 export class PlainErrorException extends sb.SwiftException {
   override name = "PlainErrorException";
-  constructor(readonly value: PlainError) {
-    super("BridgeDemo.PlainError", "PlainError " + Bun.inspect(value, { compact: true }));
+  readonly value: PlainError;
+  constructor(value: PlainError) {
+    super("BridgeDemo.PlainError", sb.describe(value));
+    this.value = value;
   }
 }
 
 /** Swift threw a `ValidationError`. */
 export class ValidationErrorException extends sb.SwiftException {
   override name = "ValidationErrorException";
-  constructor(readonly value: ValidationError) {
-    super("BridgeDemo.ValidationError", "ValidationError " + Bun.inspect(value, { compact: true }));
+  readonly value: ValidationError;
+  constructor(value: ValidationError) {
+    super("BridgeDemo.ValidationError", sb.describe(value));
+    this.value = value;
   }
 }
 
 /** An actor. All calls are asynchronous in hosts. */
 export class Account extends sb.SwiftObject {
   constructor(options: { owner: string; balance: number }) {
-    super(library(), library().call((s, b, n) => library().functions.sbg_BridgeDemo_Account_init!(s, b, n), (w) => {
+    super(library(), library().call("sbg_BridgeDemo_Account_init", null, (w) => {
       w.string(options.owner);
       w.int(options.balance);
     }, (r) => r.pointer()));
   }
 
   get balance(): Promise<number> {
-    return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_Account_get_balance!(s, c, this.swiftPointer, b, n), () => {}, (r) => r.int());
+    return library().callAsync("sbg_BridgeDemo_Account_get_balance", this, () => {}, (r) => r.int());
   }
 
   get owner(): string {
-    return library().call((s, b, n) => library().functions.sbg_BridgeDemo_Account_get_owner!(s, this.swiftPointer, b, n), () => {}, (r) => r.string());
+    return library().call("sbg_BridgeDemo_Account_get_owner", this, () => {}, (r) => r.string());
   }
 
   deposit(amount: number, call?: sb.CallOptions): Promise<number> {
-    return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_Account_deposit!(s, c, this.swiftPointer, b, n), (w) => {
+    return library().callAsync("sbg_BridgeDemo_Account_deposit", this, (w) => {
       w.int(amount);
     }, (r) => r.int(), call);
   }
 
   withdraw(amount: number, call?: sb.CallOptions): Promise<number> {
-    return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_Account_withdraw!(s, c, this.swiftPointer, b, n), (w) => {
+    return library().callAsync("sbg_BridgeDemo_Account_withdraw", this, (w) => {
       w.int(amount);
     }, (r) => r.int(), call);
   }
 
   transfer(amount: number, options: { to: Account }, call?: sb.CallOptions): Promise<void> {
-    return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_Account_transfer!(s, c, this.swiftPointer, b, n), (w) => {
+    return library().callAsync("sbg_BridgeDemo_Account_transfer", this, (w) => {
       w.int(amount);
       w.object(options.to);
     }, () => undefined, call);
@@ -784,93 +790,93 @@ export class Account extends sb.SwiftObject {
 
   /** Counts down from the balance. */
   countdown(): sb.SwiftStream<number> {
-    return library().stream((s, c, b, n) => library().functions.sbg_BridgeDemo_Account_countdown!(s, c, this.swiftPointer, b, n), () => {}, (r) => r.int());
+    return library().stream("sbg_BridgeDemo_Account_countdown", this, () => {}, (r) => r.int());
   }
 }
 
 /** A class. Hosts hold a reference to the Swift object. */
 export class Counter extends sb.SwiftObject {
   constructor(options: { start?: number } = {}) {
-    super(library(), library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_init!(s, b, n), (w) => {
+    super(library(), library().call("sbg_BridgeDemo_Counter_init", null, (w) => {
       w.int(options.start === undefined ? 0 : options.start);
     }, (r) => r.pointer()));
   }
 
   static parsing(options: { text: string }): Counter {
-    return library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_parsing!(s, b, n), (w) => {
+    return library().call("sbg_BridgeDemo_Counter_parsing", null, (w) => {
       w.string(options.text);
     }, (r) => sb.SwiftObject.adopt(Counter, library(), r.pointer()));
   }
 
   get value(): number {
-    return sb.toInt(library().functions.sbg_BridgeDemo_Counter_get_value!(this.swiftPointer));
+    return sb.toInt(library().callDirect("sbg_BridgeDemo_Counter_get_value", this.swiftPointer) as bigint);
   }
 
   set value(value: number) {
-    library().functions.sbg_BridgeDemo_Counter_set_value!(this.swiftPointer, sb.checkInt(value));
+    library().callDirect("sbg_BridgeDemo_Counter_set_value", this.swiftPointer, sb.checkInt(value));
   }
 
   get label(): string | null {
-    return library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_get_label!(s, this.swiftPointer, b, n), () => {}, (r) => r.optional(() => r.string()));
+    return library().call("sbg_BridgeDemo_Counter_get_label", this, () => {}, (r) => r.optional(() => r.string()));
   }
 
   set label(value: string | null) {
-    library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_set_label!(s, this.swiftPointer, b, n), (w) => {
+    library().call("sbg_BridgeDemo_Counter_set_label", this, (w) => {
       w.optional(value, (v) => w.string(v));
     }, () => undefined);
   }
 
   /** Hosts can only read it. */
   get changes(): number {
-    return sb.toInt(library().functions.sbg_BridgeDemo_Counter_get_changes!(this.swiftPointer));
+    return sb.toInt(library().callDirect("sbg_BridgeDemo_Counter_get_changes", this.swiftPointer) as bigint);
   }
 
   static get defaultStep(): number {
-    return sb.toInt(library().functions.sbg_BridgeDemo_Counter_get_defaultStep!());
+    return sb.toInt(library().callDirect("sbg_BridgeDemo_Counter_get_defaultStep") as bigint);
   }
 
   increment(options: { by?: number } = {}): number {
-    return sb.toInt(library().functions.sbg_BridgeDemo_Counter_increment!(this.swiftPointer, sb.checkInt(options.by === undefined ? 1 : options.by)));
+    return sb.toInt(library().callDirect("sbg_BridgeDemo_Counter_increment", this.swiftPointer, sb.checkInt(options.by === undefined ? 1 : options.by)) as bigint);
   }
 
   describe(): string {
-    return library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_describe!(s, this.swiftPointer, b, n), () => {}, (r) => r.string());
+    return library().call("sbg_BridgeDemo_Counter_describe", this, () => {}, (r) => r.string());
   }
 
   merge(others: Counter[]): void {
-    library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_merge!(s, this.swiftPointer, b, n), (w) => {
+    library().call("sbg_BridgeDemo_Counter_merge", this, (w) => {
       w.array(others, (v) => w.object(v));
     }, () => undefined);
   }
 
   /** Returns the same object. */
   itself(): Counter {
-    return library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_itself!(s, this.swiftPointer, b, n), () => {}, (r) => sb.SwiftObject.adopt(Counter, library(), r.pointer()));
+    return library().call("sbg_BridgeDemo_Counter_itself", this, () => {}, (r) => sb.SwiftObject.adopt(Counter, library(), r.pointer()));
   }
 
   static pair(): Counter[] {
-    return library().call((s, b, n) => library().functions.sbg_BridgeDemo_Counter_pair!(s, b, n), () => {}, (r) => r.array(() => sb.SwiftObject.adopt(Counter, library(), r.pointer())));
+    return library().call("sbg_BridgeDemo_Counter_pair", null, () => {}, (r) => r.array(() => sb.SwiftObject.adopt(Counter, library(), r.pointer())));
   }
 }
 
 /** Keeps a host function until `removeListener`. */
 export class Notifier extends sb.SwiftObject {
   constructor() {
-    super(library(), library().call((s, b, n) => library().functions.sbg_BridgeDemo_Notifier_init!(s, b, n), () => {}, (r) => r.pointer()));
+    super(library(), library().call("sbg_BridgeDemo_Notifier_init", null, () => {}, (r) => r.pointer()));
   }
 
   setListener(listener: (p0: string) => void, call?: sb.CallOptions): Promise<void> {
-    return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_Notifier_setListener!(s, c, this.swiftPointer, b, n), (w) => {
+    return library().callAsync("sbg_BridgeDemo_Notifier_setListener", this, (w) => {
       w.callback(library().addEventCallback((r) => listener(r.string())));
     }, () => undefined, call);
   }
 
   removeListener(call?: sb.CallOptions): Promise<void> {
-    return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_Notifier_removeListener!(s, c, this.swiftPointer, b, n), () => {}, () => undefined, call);
+    return library().callAsync("sbg_BridgeDemo_Notifier_removeListener", this, () => {}, () => undefined, call);
   }
 
   notify(message: string, call?: sb.CallOptions): Promise<void> {
-    return library().callAsync((s, c, b, n) => library().functions.sbg_BridgeDemo_Notifier_notify!(s, c, this.swiftPointer, b, n), (w) => {
+    return library().callAsync("sbg_BridgeDemo_Notifier_notify", this, (w) => {
       w.string(message);
     }, () => undefined, call);
   }
