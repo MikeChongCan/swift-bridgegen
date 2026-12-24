@@ -1,11 +1,12 @@
 /// Builds a Swift package in a build hook (`hook/build.dart`).
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
+
+import 'src/swift_sources.dart';
 
 /// Builds the dynamic library [product] of the Swift package at [packagePath] and adds it as a code asset.
 ///
@@ -89,7 +90,11 @@ Future<void> buildSwiftLibrary({
     );
   }
   output.dependencies.addAll(
-    await _sources(swift, package, scratch, environment),
+    await swiftSources(
+      package,
+      scratch,
+      (arguments) => _run(swift, arguments, environment),
+    ),
   );
 }
 
@@ -257,51 +262,6 @@ Map<String, String> _windowsEnvironment(BuildInput input, CodeConfig code) {
 Uri _ndkCompiler(CodeConfig code) =>
     code.cCompiler?.compiler ??
     (throw BuildError(message: 'Flutter did not find an Android NDK'));
-
-/// All files that can change the result, also those of local package dependencies.
-Future<List<Uri>> _sources(
-  String swift,
-  Uri package,
-  Uri scratch,
-  Map<String, String> environment,
-) async {
-  final text = await _run(swift, [
-    'package',
-    '--package-path',
-    package.toFilePath(),
-    '--scratch-path',
-    scratch.toFilePath(),
-    'show-dependencies',
-    '--format',
-    'json',
-  ], environment);
-  final roots = <String>{};
-  void visit(Map<String, Object?> node) {
-    final path = node['path']! as String;
-    // Downloaded packages are fixed by Package.resolved.
-    if (!path.startsWith(scratch.toFilePath())) roots.add(path);
-    for (final child in node['dependencies']! as List<Object?>) {
-      visit(child! as Map<String, Object?>);
-    }
-  }
-
-  visit(jsonDecode(text.substring(text.indexOf('{'))) as Map<String, Object?>);
-
-  final files = <Uri>[];
-  for (final root in roots) {
-    for (final name in ['Package.swift', 'Package.resolved']) {
-      final file = File('$root/$name');
-      if (file.existsSync()) files.add(file.absolute.uri);
-    }
-    final sources = Directory('$root/Sources');
-    if (!sources.existsSync()) continue;
-    files.add(sources.absolute.uri);
-    for (final entity in sources.listSync(recursive: true)) {
-      files.add(entity.absolute.uri);
-    }
-  }
-  return files;
-}
 
 Future<String> _run(
   String command,
