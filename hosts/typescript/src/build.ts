@@ -24,7 +24,11 @@ export function libraryFileName(product: string): string {
   }
 }
 
-/** Builds a Swift library for this computer and returns its path. On Linux the library contains the Swift runtime. */
+/**
+ * Builds a Swift library for this computer and returns its path.
+ *
+ * On Windows, use an "x64 Native Tools Command Prompt for VS 2022", because Swift needs the linker of Visual Studio.
+ */
 export async function buildSwiftLibrary(options: BuildOptions): Promise<string> {
   const command = [
     "swift",
@@ -35,7 +39,9 @@ export async function buildSwiftLibrary(options: BuildOptions): Promise<string> 
     options.configuration ?? "release",
     "--product",
     options.product,
-    ...(process.platform === "linux" ? ["--static-swift-stdlib", "-Xlinker", "-s"] : []),
+    // macOS has a Swift runtime. On other systems it goes into the library, so that the app needs no other files.
+    ...(process.platform === "darwin" ? [] : ["--static-swift-stdlib"]),
+    ...(process.platform === "linux" ? ["-Xlinker", "-s"] : []),
   ];
   await run(command);
   const folder = (await run([...command, "--show-bin-path"])).trim().split("\n").at(-1) ?? "";

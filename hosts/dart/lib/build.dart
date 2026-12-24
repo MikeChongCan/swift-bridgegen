@@ -58,7 +58,7 @@ Future<void> buildSwiftLibrary({
   ], environment);
   final fileName = code.targetOS.dylibFileName(product);
   final library = File.fromUri(
-    Uri.directory(folder.trim().split('\n').last).resolve(fileName),
+    Uri.directory(folder.trim().split('\n').last.trim()).resolve(fileName),
   );
   if (!library.existsSync()) {
     throw BuildError(
@@ -76,6 +76,16 @@ Future<void> buildSwiftLibrary({
       file: library.uri,
     ),
   );
+  for (final file in target.libraries) {
+    output.assets.code.add(
+      CodeAsset(
+        package: input.packageName,
+        name: file.pathSegments.last,
+        linkMode: DynamicLoadingBundled(),
+        file: file,
+      ),
+    );
+  }
   output.dependencies.addAll(await _sources(swift, package, scratch, environment));
 }
 
@@ -83,10 +93,18 @@ String? _define(BuildInput input, String name) =>
     input.userDefines[name] as String?;
 
 final class _Target {
-  _Target(this.triple, {this.arguments = const [], this.environment = const {}});
+  _Target(
+    this.triple, {
+    this.arguments = const [],
+    this.environment = const {},
+    this.libraries = const [],
+  });
   final String triple;
   final List<String> arguments;
   final Map<String, String> environment;
+
+  /// Other libraries that the app must contain.
+  final List<Uri> libraries;
 }
 
 Future<_Target> _target(BuildInput input, CodeConfig code) async {
@@ -122,8 +140,15 @@ Future<_Target> _target(BuildInput input, CodeConfig code) async {
         arguments: ['--triple', triple, '--sdk', sdk.trim(), ...room],
       );
     case OS.linux:
-      _checkHost(code, Architecture.current);
+      _checkHost(code);
       return _Target('$architecture-unknown-linux-gnu', arguments: static);
+    case OS.windows:
+      _checkHost(code);
+      return _Target(
+        '$architecture-unknown-windows-msvc',
+        arguments: ['--static-swift-stdlib'],
+        environment: _windowsEnvironment(input, code),
+      );
     case OS.android:
       final sdk = _define(input, 'swift_android_sdk');
       if (sdk == null) {
@@ -133,6 +158,7 @@ Future<_Target> _target(BuildInput input, CodeConfig code) async {
               'See "swift sdk list".',
         );
       }
+      final compiler = _ndkCompiler(code);
       final triple =
           '$architecture-unknown-linux-android${code.android.targetNdkApi}';
       return _Target(
@@ -149,7 +175,13 @@ Future<_Target> _target(BuildInput input, CodeConfig code) async {
           '-Xlinker',
           'max-page-size=16384',
         ],
-        environment: {'ANDROID_NDK_HOME': _ndk(code)},
+        environment: {'ANDROID_NDK_HOME': compiler.resolve('../../../../../').toFilePath()},
+        // The Swift runtime needs the C++ library, which is not a part of Android.
+        libraries: [
+          compiler.resolve(
+            '../sysroot/usr/lib/$architecture-linux-android/libc++_shared.so',
+          ),
+        ],
       );
     default:
       throw UnsupportedError(
@@ -160,19 +192,64 @@ Future<_Target> _target(BuildInput input, CodeConfig code) async {
 
 String _text(AppleVersion version) => '${version.major}.${version.minor}';
 
-void _checkHost(CodeConfig code, Architecture host) {
-  if (Platform.isLinux && code.targetArchitecture == host) return;
-  throw UnsupportedError('Swift for Linux must be built on Linux ($host)');
+void _checkHost(CodeConfig code) {
+  if (code.targetOS == OS.current &&
+      code.targetArchitecture == Architecture.current) {
+    return;
+  }
+  throw UnsupportedError(
+    'Swift for ${code.targetOS} ${code.targetArchitecture} must be built on such a computer',
+  );
 }
 
-/// The NDK that Flutter gives to the hook: `<ndk>/toolchains/llvm/prebuilt/<host>/bin/clang`.
-String _ndk(CodeConfig code) {
-  final compiler = code.cCompiler?.compiler;
-  if (compiler == null) {
-    throw BuildError(message: 'Flutter did not find an Android NDK');
+/// Hooks get only a few environment variables. Swift for Windows needs the linker of Visual Studio, the path of its
+/// SDK, and its own DLLs. The Swift installer always uses these folders:
+///
+///     <Swift>\Toolchains\<version>+<kind>\usr\bin\swift.exe
+///     <Swift>\Runtimes\<version>\usr\bin
+///     <Swift>\Platforms\<version>\Windows.platform\Developer\SDKs\Windows.sdk
+Map<String, String> _windowsEnvironment(BuildInput input, CodeConfig code) {
+  final path = Platform.environment['PATH'] ?? '';
+  final linker = code.cCompiler?.linker;
+  if (linker == null) {
+    throw BuildError(message: 'Flutter did not find Visual Studio');
   }
-  return compiler.resolve('../../../../../../').toFilePath();
+  final define = _define(input, 'swift');
+  final swift = define != null
+      ? File(define)
+      : path
+            .split(';')
+            .where((folder) => folder.isNotEmpty)
+            .map((folder) => File('$folder\\swift.exe'))
+            .firstWhere(
+              (file) => file.existsSync(),
+              orElse: () => throw BuildError(
+                message: 'swift.exe is not in PATH. Install Swift from swift.org.',
+              ),
+            );
+  final toolchain = swift.absolute.parent.parent.parent;
+  final version = toolchain.uri.pathSegments
+      .lastWhere((segment) => segment.isNotEmpty)
+      .split('+')
+      .first;
+  final root = toolchain.parent.parent.path;
+  return {
+    'SDKROOT':
+        Platform.environment['SDKROOT'] ??
+        '$root\\Platforms\\$version\\Windows.platform\\Developer\\SDKs\\Windows.sdk',
+    'PATH': [
+      swift.absolute.parent.path,
+      '$root\\Runtimes\\$version\\usr\\bin',
+      File.fromUri(linker).parent.path,
+      path,
+    ].join(';'),
+  };
 }
+
+/// The compiler that Flutter gives to the hook: `<ndk>/toolchains/llvm/prebuilt/<host>/bin/clang`.
+Uri _ndkCompiler(CodeConfig code) =>
+    code.cCompiler?.compiler ??
+    (throw BuildError(message: 'Flutter did not find an Android NDK'));
 
 /// All files that can change the result, also those of local package dependencies.
 Future<List<Uri>> _sources(

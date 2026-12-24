@@ -9,6 +9,7 @@
 #include <string.h>
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
 #include <dlfcn.h>
@@ -69,7 +70,10 @@ static napi_value fail(napi_env env, const char *message) {
 static void *load_library(const char *path, char *message, size_t size) {
 #ifdef _WIN32
   wchar_t wide[32768];
-  if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) == 0) return NULL;
+  if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 32768) == 0) {
+    snprintf(message, size, "the path of the library is not valid");
+    return NULL;
+  }
   // The Swift runtime DLLs can be next to the library, not next to node.exe.
   HMODULE module = LoadLibraryExW(wide, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
   if (!module) snprintf(message, size, "cannot load %s: Windows error %lu", path, GetLastError());
@@ -248,7 +252,7 @@ static void free_function(napi_env env, void *data, void *hint) {
 }
 
 /// Makes a JavaScript function for a C function. `extra` arguments follow the library and the name.
-static napi_value bind(napi_env env, napi_callback_info info, napi_callback callback, bool is_direct) {
+static napi_value bind_function(napi_env env, napi_callback_info info, napi_callback callback, bool is_direct) {
   size_t count = 4;
   napi_value values[4];
   library_t *library;
@@ -287,9 +291,9 @@ static napi_value bind(napi_env env, napi_callback_info info, napi_callback call
   return fail(env, message);
 }
 
-static napi_value bind_direct(napi_env env, napi_callback_info info) { return bind(env, info, call_direct, true); }
-static napi_value bind_sync(napi_env env, napi_callback_info info) { return bind(env, info, call_sync, false); }
-static napi_value bind_async(napi_env env, napi_callback_info info) { return bind(env, info, call_async, false); }
+static napi_value bind_direct(napi_env env, napi_callback_info info) { return bind_function(env, info, call_direct, true); }
+static napi_value bind_sync(napi_env env, napi_callback_info info) { return bind_function(env, info, call_sync, false); }
+static napi_value bind_async(napi_env env, napi_callback_info info) { return bind_function(env, info, call_async, false); }
 
 // Calls from Swift
 

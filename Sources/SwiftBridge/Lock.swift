@@ -6,14 +6,24 @@ import Android
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif os(Windows)
+import WinSDK
 #endif
 
 /// A plain mutex. `Synchronization.Mutex` needs macOS 15 and iOS 18, and Foundation is too large for Android.
 final class Lock: @unchecked Sendable {
-    private let mutex: UnsafeMutablePointer<pthread_mutex_t>
+    #if os(Windows)
+    private let mutex = UnsafeMutablePointer<SRWLOCK>.allocate(capacity: 1)
+
+    init() { InitializeSRWLock(mutex) }
+    deinit { mutex.deallocate() }
+
+    private func lock() { AcquireSRWLockExclusive(mutex) }
+    private func unlock() { ReleaseSRWLockExclusive(mutex) }
+    #else
+    private let mutex = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
 
     init() {
-        mutex = .allocate(capacity: 1)
         let status = pthread_mutex_init(mutex, nil)
         precondition(status == 0, "pthread_mutex_init failed: \(status)")
     }
@@ -23,9 +33,13 @@ final class Lock: @unchecked Sendable {
         mutex.deallocate()
     }
 
+    private func lock() { pthread_mutex_lock(mutex) }
+    private func unlock() { pthread_mutex_unlock(mutex) }
+    #endif
+
     func withLock<R>(_ body: () throws -> R) rethrows -> R {
-        pthread_mutex_lock(mutex)
-        defer { pthread_mutex_unlock(mutex) }
+        lock()
+        defer { unlock() }
         return try body()
     }
 }

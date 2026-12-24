@@ -6,6 +6,8 @@ import Android
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif os(Windows)
+import ucrt
 #endif
 
 let liveObjects = Counter()
