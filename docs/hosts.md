@@ -63,7 +63,12 @@ If you link Swift statically in your own build, SwiftPM does not add all system 
 ## Bun and Node.js
 
 The example is [examples/typescript](../examples/typescript). The same code runs in both. The package is not on npm: build
-it once in `hosts/typescript` with `bun install && bun run build`. This also compiles the addon for Node.js.
+it once in `hosts/typescript` with `bun install && bun run build`. This also compiles the addon for Node.js. Then, in your
+project:
+
+```sh
+bun add ../swift-bridgegen/hosts/typescript   # or: npm install ../swift-bridgegen/hosts/typescript
+```
 
 ```ts
 import { buildSwiftLibrary } from "swift-bridgegen/build";

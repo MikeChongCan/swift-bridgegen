@@ -47,9 +47,9 @@ and shutdown tests. Nothing here was tested on an Intel Mac, an iPhone, or arm64
 | --- | --- | --- | --- |
 | Flutter | macOS arm64 | release app | app 34/34, tests 38/38 |
 | Flutter | iOS simulator arm64 | debug app | app 34/34 in the simulator. Not run on a device |
-| Flutter | Android arm64 | release APK | ANDROID_DEVICE_STATUS |
+| Flutter | Android arm64 | release APK | not run on a device yet |
 | Flutter | Android x86_64 | release APK | not run |
-| Flutter | Linux x86_64 | release app | LINUX_APP_STATUS |
+| Flutter | Linux x86_64 | release app | app 34/34 (virtual display), tests 38/38 |
 | Flutter | Windows x86_64 | release app | checks 34/34 from the console, tests 38/38. The window was not checked |
 | Bun (`bun:ffi`) | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 39/39 on each |
 | Bun (Node-API addon) | macOS arm64, Linux x86_64, Windows x86_64 | – | tests 39/39 on each |

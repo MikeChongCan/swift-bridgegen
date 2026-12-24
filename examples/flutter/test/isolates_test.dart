@@ -21,27 +21,36 @@ void main() {
     expect(await Isolate.run(() => addLater(1, 2)), 3);
   });
 
-  test('the end of an isolate cancels its calls and frees its objects', () async {
-    add(1, 1);
-    await addLater(1, 1);
-    await eventually(() => swiftDebug.sessions == 1, 'earlier isolates are closed');
-    final objects = swiftDebug.objects;
-    final ready = ReceivePort();
-    final exit = ReceivePort();
-    final isolate = await Isolate.spawn(
-      _work,
-      ready.sendPort,
-      onExit: exit.sendPort,
-    );
-    await ready.first;
-    expect(swiftDebug.sessions, 2);
-    expect(swiftDebug.runningCalls, greaterThanOrEqualTo(3));
-    isolate.kill(priority: Isolate.immediate);
-    await exit.first;
-    await eventually(() => swiftDebug.sessions == 1, 'the session closes');
-    await eventually(() => swiftDebug.runningCalls == 0, 'the calls end');
-    await eventually(() => swiftDebug.objects == objects, 'the objects are free');
-  });
+  test(
+    'the end of an isolate cancels its calls and frees its objects',
+    () async {
+      add(1, 1);
+      await addLater(1, 1);
+      await eventually(
+        () => swiftDebug.sessions == 1,
+        'earlier isolates are closed',
+      );
+      final objects = swiftDebug.objects;
+      final ready = ReceivePort();
+      final exit = ReceivePort();
+      final isolate = await Isolate.spawn(
+        _work,
+        ready.sendPort,
+        onExit: exit.sendPort,
+      );
+      await ready.first;
+      expect(swiftDebug.sessions, 2);
+      expect(swiftDebug.runningCalls, greaterThanOrEqualTo(3));
+      isolate.kill(priority: Isolate.immediate);
+      await exit.first;
+      await eventually(() => swiftDebug.sessions == 1, 'the session closes');
+      await eventually(() => swiftDebug.runningCalls == 0, 'the calls end');
+      await eventually(
+        () => swiftDebug.objects == objects,
+        'the objects are free',
+      );
+    },
+  );
 
   test('garbage collection releases Swift objects', () async {
     final before = swiftDebug.objects;

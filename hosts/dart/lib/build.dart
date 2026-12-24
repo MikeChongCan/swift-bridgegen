@@ -31,7 +31,9 @@ Future<void> buildSwiftLibrary({
   final target = await _target(input, code);
   final swift = _define(input, 'swift') ?? 'swift';
   final configuration = _define(input, 'swift_configuration') ?? 'release';
-  final scratch = input.outputDirectoryShared.resolve('swift-${target.triple}/');
+  final scratch = input.outputDirectoryShared.resolve(
+    'swift-${target.triple}/',
+  );
   final environment = {
     // SwiftPM needs a home folder for its caches. Hooks do not always get one.
     if (Platform.environment['HOME'] == null)
@@ -86,7 +88,9 @@ Future<void> buildSwiftLibrary({
       ),
     );
   }
-  output.dependencies.addAll(await _sources(swift, package, scratch, environment));
+  output.dependencies.addAll(
+    await _sources(swift, package, scratch, environment),
+  );
 }
 
 String? _define(BuildInput input, String name) =>
@@ -175,7 +179,9 @@ Future<_Target> _target(BuildInput input, CodeConfig code) async {
           '-Xlinker',
           'max-page-size=16384',
         ],
-        environment: {'ANDROID_NDK_HOME': compiler.resolve('../../../../../').toFilePath()},
+        environment: {
+          'ANDROID_NDK_HOME': compiler.resolve('../../../../../').toFilePath(),
+        },
         // The Swift runtime needs the C++ library, which is not a part of Android.
         libraries: [
           compiler.resolve(
@@ -224,7 +230,8 @@ Map<String, String> _windowsEnvironment(BuildInput input, CodeConfig code) {
             .firstWhere(
               (file) => file.existsSync(),
               orElse: () => throw BuildError(
-                message: 'swift.exe is not in PATH. Install Swift from swift.org.',
+                message:
+                    'swift.exe is not in PATH. Install Swift from swift.org.',
               ),
             );
   final toolchain = swift.absolute.parent.parent.parent;

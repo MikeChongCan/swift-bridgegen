@@ -29,10 +29,18 @@ void main() {
     expect(_write((w) => w.optional(null, w.uint8)), [0]);
     expect(_write((w) => w.optional(9, w.uint8)), [1, 9]);
     expect(_write((w) => w.list([1, 2], w.int16)), [2, 0, 0, 0, 1, 0, 2, 0]);
-    expect(
-      _write((w) => w.map({'a': true}, w.string, w.boolean)),
-      [1, 0, 0, 0, 1, 0, 0, 0, 0x61, 1],
-    );
+    expect(_write((w) => w.map({'a': true}, w.string, w.boolean)), [
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0x61,
+      1,
+    ]);
   });
 
   test('round trips', () {
@@ -64,7 +72,11 @@ void main() {
     check([1.5, double.infinity], (w, v) => w.float(v), (r) => r.float());
     check([0.1, 5e-324], (w, v) => w.float64(v), (r) => r.float64());
     check([true, false], (w, v) => w.boolean(v), (r) => r.boolean());
-    check(['', 'a\x00b', '👩‍👩‍👧‍👦'], (w, v) => w.string(v), (r) => r.string());
+    check(
+      ['', 'a\x00b', '👩‍👩‍👧‍👦'],
+      (w, v) => w.string(v),
+      (r) => r.string(),
+    );
     check(
       [
         [

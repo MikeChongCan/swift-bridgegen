@@ -12,7 +12,9 @@ final class Check {
 
 void expect(Object? actual, Object? expected, [String what = '']) {
   if (!_same(actual, expected)) {
-    throw StateError('${what.isEmpty ? '' : '$what: '}expected $expected, got $actual');
+    throw StateError(
+      '${what.isEmpty ? '' : '$what: '}expected $expected, got $actual',
+    );
   }
 }
 
@@ -27,7 +29,9 @@ bool _same(Object? a, Object? b) => switch ((a, b)) {
   _ => a == b,
 };
 
-Future<E> expectError<E extends Object>(FutureOr<Object?> Function() body) async {
+Future<E> expectError<E extends Object>(
+  FutureOr<Object?> Function() body,
+) async {
   try {
     await body();
   } on E catch (error) {
@@ -275,7 +279,10 @@ final List<Check> checks = [
   }),
   Check('stream cancel', () async {
     final before = await stoppedTickers();
-    final values = await ticks(count: 1000000, milliseconds: 1).take(3).toList();
+    final values = await ticks(
+      count: 1000000,
+      milliseconds: 1,
+    ).take(3).toList();
     expect(values, [0, 1, 2]);
     await eventually(
       () async => await stoppedTickers() == before + 1,

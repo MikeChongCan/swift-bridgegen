@@ -41,3 +41,4 @@ Swift stops the process on a force unwrap of nil, an index out of range, an inte
 - The generator reads source text. It does not see types from other modules, macros, or declarations in `#if`.
 - Bindings and library must come from the same generator run. The host compares a hash at the start and refuses a wrong library.
 - A synchronous function with only numbers does not go through the bytes. It cannot report an error of the bridge.
+- Swift's build cache has absolute paths. If you move or copy a project folder, run `flutter clean`, or delete `.build` for TypeScript.
