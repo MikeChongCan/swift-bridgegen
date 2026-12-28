@@ -1,5 +1,8 @@
 # swift-bridgegen
 
+> **This project has moved.** It lives on, with its history, in
+> [swift-flutter-host/bridge](https://github.com/MikeChongCan/swift-flutter-host/tree/main/bridge). This repository gets no more changes.
+
 Write shared logic in Swift. Call it from Dart (Flutter) and TypeScript (Bun, Electrobun, Node.js) through generated,
 type-safe bindings. The idea is that of [flutter_rust_bridge](https://github.com/fzyzcjy/flutter_rust_bridge), for Swift.
 
